@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Bridge } from "../bridge.js";
+import { type Bridge, writeContextFields } from "../bridge.js";
 import type { SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
 import { errorResult, redactedSecretsError } from "../errors.js";
@@ -151,7 +151,7 @@ export function registerUpdatePlanSettingsTool(
           "updatePlanSettings",
           `Patching ${Object.keys(changes).length} setting(s) in "${section}" of plan "${plan.name}"`,
         );
-        await bridge.restorePlansIfUnchanged(plans, updatedPlans);
+        const written = await bridge.restorePlansIfUnchanged(plans, updatedPlans);
 
         const verifyData = await bridge.exportData({ fresh: true });
         const verifiedPlan = (
@@ -178,6 +178,7 @@ export function registerUpdatePlanSettingsTool(
               type: "text",
               text: toJson({
                 success: true,
+                ...writeContextFields(written),
                 planName: plan.name,
                 section,
                 changes: renderedChanges,

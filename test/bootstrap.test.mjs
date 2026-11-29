@@ -114,6 +114,58 @@ test("bootstrap snippet acts as a full executor", async () => {
   }
 });
 
+test("bootstrap snippet answers the app results reads with the page code", async () => {
+  const bridge = new ExtensionBridge();
+  await new Promise((r) => setTimeout(r, 100));
+
+  const keys = [];
+  const api = {
+    version: 2,
+    validateApiKey: async ({ key }) => {
+      keys.push(key);
+    },
+  };
+  // In a browser the page's globals and window are one object; the page code
+  // reads them through globalThis.
+  const sandbox = {
+    projectionlabPluginAPI: api,
+    document: { querySelector: () => null, querySelectorAll: () => [] },
+    WebSocket,
+    crypto: { randomUUID: () => "sandbox-instance-id" },
+    console: { log: () => {} },
+    setTimeout: (fn, ms) => {
+      const t = setTimeout(fn, ms);
+      t.unref();
+      return t;
+    },
+    clearTimeout,
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(bridge.bootstrapSnippet(), sandbox);
+
+  try {
+    for (let i = 0; i < 50; i++) {
+      if ((await bridge.checkConnection()).browser) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const checked = keys.length;
+    // A page with no Vue app has no stores to read.
+    await assert.rejects(bridge.appRequest("appState"), {
+      code: "APP_RESULTS_UNAVAILABLE",
+      message: /no Pinia stores/,
+    });
+    // The page code checked the key before reading anything.
+    assert.deepEqual(keys.slice(checked), ["test-api-key"]);
+  } finally {
+    sandbox.WebSocket = class {
+      send() {}
+      close() {}
+    };
+    await bridge.close();
+  }
+});
+
 test("bootstrap snippet refuses a method outside the wire protocol", async () => {
   // A stand-in server, so the test can send a request the bridge never would.
   const port = await freePort();
@@ -325,7 +377,7 @@ test("the snippet lists expectApiVersion and refuses a write on another API vers
   vm.runInContext(buildBootstrapSnippet(port, "test-token"), sandbox);
   try {
     await done;
-    assert.deepEqual(hello.features, ["expectApiVersion"]);
+    assert.deepEqual(hello.features, ["expectApiVersion", "appResults"]);
     assert.equal(responses.get("1").ok, false);
     assert.equal(responses.get("1").error.code, "CONTRACT_CHANGED");
     assert.equal(responses.get("2").ok, true);

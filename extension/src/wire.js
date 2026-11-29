@@ -95,7 +95,7 @@ export function isForcedConnectChange(changes, { authed = false } = {}) {
 }
 
 /** The optional behaviors this executor supports (src/types/wire.ts HelloFrame.features). */
-export const EXECUTOR_FEATURES = ["expectApiVersion"];
+export const EXECUTOR_FEATURES = ["expectApiVersion", "appResults"];
 
 /**
  * The hello frame. instanceId and takeover are omitted when absent or not
@@ -116,11 +116,17 @@ export function buildSettingsFrame(allowEdits) {
 }
 
 /**
+ * The reads of ProjectionLab's own results (src/types/wire.ts AppMethod),
+ * served by src/appResultsPage.js instead of page-main.js.
+ */
+export const APP_METHODS = Object.freeze(["appState", "openScreen", "getProjection", "startMonteCarlo", "getMonteCarlo"]);
+
+/**
  * Wire methods that only read (src/types/wire.ts WireMethod). Every other
  * method counts as a write, so a method added to the protocol is refused
  * while the switch is off until it is listed here.
  */
-export const READ_METHODS = Object.freeze(["exportData", "getAccounts", "validateApiKey", "describeApi", "waitForApi", "apiVersion"]);
+export const READ_METHODS = Object.freeze(["exportData", "getAccounts", "validateApiKey", "describeApi", "waitForApi", "apiVersion", ...APP_METHODS]);
 
 export function isWriteMethod(method) {
   return !READ_METHODS.includes(method);

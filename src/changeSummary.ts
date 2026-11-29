@@ -386,6 +386,8 @@ export function restoreSettingsSummary(input: {
 const OPERATION_WORDS: Record<string, string> = {
   updateAccount: "a Current Finances account change",
   updatePlanEvent: "a plan item change",
+  addPlanEvent: "a plan item addition",
+  removePlanEvent: "a plan item removal",
   updatePlanSection: "a plan section change",
   updatePlanSettings: "a plan settings change",
   clonePlan: "a plan copy",
@@ -412,6 +414,25 @@ function timeText(timestamp: string): string {
     minute: "2-digit",
     timeZoneName: "short",
   });
+}
+
+/**
+ * What a confirmed write was, in words, named by the backup it took first:
+ * "A plan section change; the backup holds Plans." A backup saves whole
+ * sections, so this names the kind of write and the data it saved, and no
+ * more: which plan or item changed is not recorded, and projectionlab_diff
+ * shows the values.
+ */
+export function changeSummary(input: {
+  operation: string;
+  sections: readonly string[];
+}): string {
+  const phrase = operationText(input.operation);
+  const opening = phrase.charAt(0).toUpperCase() + phrase.slice(1);
+  const sections = input.sections
+    .map((section) => sectionTitle(section))
+    .join(", ");
+  return sections ? `${opening}; the backup holds ${sections}.` : `${opening}.`;
 }
 
 export function rollbackSummary(input: {

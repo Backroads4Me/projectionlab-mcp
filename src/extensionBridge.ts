@@ -3,8 +3,9 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
 import { buildBootstrapSnippet } from "./bootstrap.js";
-import type { Bridge, ConnectionStatus, EditAccess } from "./bridge.js";
+import type { AppBusy, Bridge, ConnectionStatus, EditAccess, WriteContext } from "./bridge.js";
 import { config, USER_ENV_FILE } from "./config.js";
+import { appBusyWriteError } from "./appBusy.js";
 import { editsDisabledError } from "./editAccess.js";
 import { ProjectionLabError } from "./errors.js";
 import {
@@ -25,6 +26,7 @@ import {
   MIN_EXTENSION_VERSION,
   PROTOCOL_VERSION,
   READ_METHODS,
+  type AppMethod,
   type ClientFrame,
   type RequestFrame,
   type ResponseFrame,
@@ -148,6 +150,8 @@ export class ExtensionBridge implements Bridge {
   private connInstanceId = "";
   /** Whether the connected executor honors RequestFrame.expectApiVersion. */
   private connGuardsApiVersion = false;
+  /** Whether the connected executor serves the AppMethod reads. */
+  private connAppResults = false;
   private connEditAccess: EditAccess = "unsupported";
   private readonly pending = new Map<string, Pending>();
   /** Random per instance, so request ids never repeat across server
@@ -361,13 +365,14 @@ export class ExtensionBridge implements Bridge {
           : "";
       const guardsApiVersion =
         Array.isArray(hello.features) && hello.features.includes("expectApiVersion");
+      const appResults = Array.isArray(hello.features) && hello.features.includes("appResults");
       const editAccess: EditAccess =
         typeof hello.allowEdits === "boolean"
           ? hello.allowEdits
             ? "enabled"
             : "disabled"
           : "unsupported";
-      this.admit(ws, hello.executor, instanceId, hello.takeover === true, guardsApiVersion, editAccess);
+      this.admit(ws, hello.executor, instanceId, hello.takeover === true, guardsApiVersion, appResults, editAccess);
     });
   }
 
@@ -385,16 +390,17 @@ export class ExtensionBridge implements Bridge {
     instanceId: string,
     takeover: boolean,
     guardsApiVersion: boolean,
+    appResults: boolean,
     editAccess: EditAccess,
   ): void {
     const incumbent = this.conn;
     if (!incumbent || incumbent.readyState !== WebSocket.OPEN) {
       if (incumbent) this.dropConnection("dropping a dead executor connection");
-      this.adopt(ws, executor, instanceId, guardsApiVersion, editAccess);
+      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, editAccess);
       return;
     }
     if (takeover || (instanceId !== "" && instanceId === this.connInstanceId)) {
-      this.adopt(ws, executor, instanceId, guardsApiVersion, editAccess);
+      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, editAccess);
       return;
     }
     log.info(
@@ -411,6 +417,7 @@ export class ExtensionBridge implements Bridge {
     executor: string,
     instanceId: string,
     guardsApiVersion: boolean,
+    appResults: boolean,
     editAccess: EditAccess,
   ): void {
     if (this.conn && this.conn !== ws) {
@@ -429,6 +436,7 @@ export class ExtensionBridge implements Bridge {
     this.connExecutor = executor;
     this.connInstanceId = instanceId;
     this.connGuardsApiVersion = guardsApiVersion;
+    this.connAppResults = appResults;
     this.connEditAccess = editAccess;
     log.info("extension", `Executor connected: ${executor} (plan edits ${editAccess})`);
     ws.send(
@@ -673,6 +681,31 @@ export class ExtensionBridge implements Bridge {
         );
       case "CONTRACT_CHANGED":
         return contractChangedError(message);
+      case "APP_BUSY":
+        return new ProjectionLabError(
+          "APP_BUSY",
+          message,
+          "Ask the user to finish or close what is open in ProjectionLab (a dialog, Compare or What If), then try again.",
+        );
+      case "APP_RESULTS_UNAVAILABLE":
+        return new ProjectionLabError(
+          "APP_RESULTS_UNAVAILABLE",
+          message,
+          "This ProjectionLab release stores its results differently from the one this server knows. " +
+            "Ask the user to look at the result in ProjectionLab; an update to projectionlab-mcp may read it.",
+        );
+      case "RUN_IN_PROGRESS":
+        return new ProjectionLabError(
+          "RUN_IN_PROGRESS",
+          message,
+          "Wait for the run to finish, then read it with projectionlab_get_chance_of_success.",
+        );
+      case "RUN_UNAVAILABLE":
+        return new ProjectionLabError(
+          "RUN_UNAVAILABLE",
+          message,
+          "Ask the user to check the ProjectionLab screen: it may still be loading, or the plan may need attention before it runs.",
+        );
       case "EDITS_DISABLED":
         // The browser refused the write; the switch was turned off before
         // the settings frame saying so arrived.
@@ -733,6 +766,7 @@ export class ExtensionBridge implements Bridge {
     this.connExecutor = "";
     this.connInstanceId = "";
     this.connGuardsApiVersion = false;
+    this.connAppResults = false;
     this.connEditAccess = "unsupported";
     this.awaitingPong = false;
     this.exportCache = null;
@@ -971,6 +1005,78 @@ export class ExtensionBridge implements Bridge {
     return { apiVersion, socket };
   }
 
+  /** Refuses an executor that does not serve the AppMethod reads. Call only
+   * from the operation chain, after executorSocket. */
+  private requireAppResults(): void {
+    if (this.connAppResults) return;
+    throw new ProjectionLabError(
+      "EXECUTOR_OUTDATED",
+      `The connected browser executor (${this.connExecutor || "unknown"}) cannot read ProjectionLab's results`,
+      "Ask the user to update the MCP Bridge for ProjectionLab extension (their browser's extensions page, or the store it came from), " +
+        "or paste a fresh snippet from projectionlab_get_bootstrap. Everything else keeps working meanwhile.",
+    );
+  }
+
+  async appRequest(method: AppMethod, options: Record<string, unknown> = {}): Promise<unknown> {
+    return this.serialize(async () => {
+      await this.executorSocket();
+      this.requireAppResults();
+      return this.request(method, [{ ...options, key: this.requireApiKey() }]);
+    });
+  }
+
+  async appBusy(): Promise<AppBusy | null> {
+    return this.serialize(() => this.readAppBusy());
+  }
+
+  /**
+   * Compare and What If, and the revisions a write's result carries, read
+   * from the page. Call only from the operation chain. Answers null when
+   * the executor cannot read the app's stores or the stores are not
+   * readable: writes then go ahead as they do without these tools.
+   */
+  private async readAppBusy(): Promise<AppBusy | null> {
+    await this.executorSocket();
+    if (!this.connAppResults || !config.apiKey) return null;
+    let state: unknown;
+    try {
+      state = await this.request("appState", [{ key: config.apiKey }]);
+    } catch (err) {
+      if (err instanceof ProjectionLabError && ["APP_RESULTS_UNAVAILABLE", "UNKNOWN"].includes(err.code)) {
+        return null;
+      }
+      throw err;
+    }
+    const s = state as {
+      comparing?: unknown;
+      whatIf?: unknown;
+      activePlan?: { id?: unknown };
+      projection?: { revision?: unknown };
+      monteCarlo?: { runRevision?: unknown };
+    };
+    const planId = typeof s?.activePlan?.id === "string" ? s.activePlan.id : undefined;
+    const revision = typeof s?.projection?.revision === "number" ? s.projection.revision : undefined;
+    const runRevision = typeof s?.monteCarlo?.runRevision === "number" ? s.monteCarlo.runRevision : undefined;
+    const context: WriteContext = {};
+    if (planId !== undefined && revision !== undefined) context.projection = { planId, revision };
+    if (runRevision !== undefined) context.chanceOfSuccessRunRevision = runRevision;
+    return { comparing: s?.comparing === true, whatIf: s?.whatIf === true, context };
+  }
+
+  /**
+   * Refuses a write while Compare or What If is on, and returns the
+   * revisions to report with it. Call only from the operation chain, in
+   * the same entry as the write, just before it.
+   */
+  private async writeContext(): Promise<WriteContext> {
+    // A write `request` would refuse reads nothing from the page first.
+    if (this.connEditAccess !== "enabled") throw editsDisabledError(this.connEditAccess);
+    const busy = await this.readAppBusy();
+    if (!busy) return {};
+    if (busy.comparing || busy.whatIf) throw appBusyWriteError(busy.whatIf);
+    return busy.context;
+  }
+
   async editAccess(): Promise<EditAccess> {
     return this.serialize(async () => {
       await this.executorSocket();
@@ -1017,8 +1123,8 @@ export class ExtensionBridge implements Bridge {
     accountId: string,
     data: Record<string, unknown>,
     force: boolean | undefined,
-  ): Promise<void> {
-    await this.serialize(async () => {
+  ): Promise<WriteContext> {
+    const context = await this.serialize(async () => {
       log.info(
         "extension",
         `Calling updateAccount for ${accountId}${force ? " (force)" : ""}`,
@@ -1026,47 +1132,56 @@ export class ExtensionBridge implements Bridge {
       const opts: { key: string; force?: string } = { key: this.requireApiKey() };
       if (force) opts.force = "true";
       const guard = await this.assertWriteSupported("updateAccount");
+      const context = await this.writeContext();
       await this.request("updateAccount", [accountId, data, opts], REQUEST_TIMEOUT_MS, guard);
+      return context;
     });
     this.invalidateCache();
+    return context;
   }
 
-  private async restoreCall(method: WireMethod, payload: unknown): Promise<void> {
-    await this.serialize(async () => {
+  private async restoreCall(method: WireMethod, payload: unknown): Promise<WriteContext> {
+    const context = await this.serialize(async () => {
       const key = this.requireApiKey();
       const guard = await this.assertWriteSupported(method);
+      const context = await this.writeContext();
       log.info("extension", `Calling ${method}`);
       await this.request(method, [payload, { key }], REQUEST_TIMEOUT_MS, guard);
+      return context;
     });
     this.invalidateCache();
+    return context;
   }
 
-  async restoreCurrentFinances(state: unknown): Promise<void> {
-    await this.restoreCall("restoreCurrentFinances", state);
+  async restoreCurrentFinances(state: unknown): Promise<WriteContext> {
+    return this.restoreCall("restoreCurrentFinances", state);
   }
 
-  async restorePlans(plans: unknown[]): Promise<void> {
-    await this.restoreCall("restorePlans", plans);
+  async restorePlans(plans: unknown[]): Promise<WriteContext> {
+    return this.restoreCall("restorePlans", plans);
   }
 
   /** Re-reads the plans and writes `plans` as one entry on the operation
    * chain, so neither a hand-over to another instance nor another operation
    * of this one can run between the conflict check and the write. */
-  async restorePlansIfUnchanged(read: unknown[], plans: unknown[]): Promise<void> {
-    await this.serialize(async () => {
+  async restorePlansIfUnchanged(read: unknown[], plans: unknown[]): Promise<WriteContext> {
+    const context = await this.serialize(async () => {
       const key = this.requireApiKey();
       const guard = await this.assertWriteSupported("restorePlans");
       const data = await this.request("exportData", [{ key }]);
       const changes = planChanges(read, exportSections(data).plans);
       if (changes.length > 0) throw planConflictError(changes);
+      const context = await this.writeContext();
       log.info("extension", "Calling restorePlans");
       await this.request("restorePlans", [plans, { key }], REQUEST_TIMEOUT_MS, guard);
+      return context;
     });
     this.invalidateCache();
+    return context;
   }
 
-  async restoreSettings(settings: unknown): Promise<void> {
-    await this.restoreCall("restoreSettings", settings);
+  async restoreSettings(settings: unknown): Promise<WriteContext> {
+    return this.restoreCall("restoreSettings", settings);
   }
 
   async close(): Promise<void> {

@@ -73,8 +73,10 @@ When evaluating plan elements or answering user questions, anchor claims with ta
 - **documents.accountHistory**:
   - End-of-year balances, tax cost basis, and asset values tracked by account ID and calendar year
     under \`documents.accountHistory.<accountId>.<year>\`. Replaces the separate progress section.
-- Simulation math and Chance of Success trials run only in the ProjectionLab UI.
-  This server reads the plan and financial definitions; it does not compute projections.
+- Simulation math and Chance of Success trials run only in the ProjectionLab app.
+  This server never computes them: it reads the results ProjectionLab computed for
+  the plan open in the app (projectionlab_get_projection,
+  projectionlab_get_chance_of_success).
 
 ## Plan-change outcome metrics
 

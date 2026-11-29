@@ -1,9 +1,10 @@
-import { PROTOCOL_VERSION, type WireMethod } from "./types/wire.js";
+import { appResultsRequest } from "./appResultsPage.js";
+import { APP_METHODS, PROTOCOL_VERSION, type WireMethod } from "./types/wire.js";
 import { VERSION } from "./version.js";
 
 /** The Plugin API calls the snippet will run; the meta-operations
  * `describeApi`, `waitForApi`, and `apiVersion` are handled by the snippet itself. */
-const PLUGIN_METHODS: readonly Exclude<WireMethod, "describeApi" | "waitForApi" | "apiVersion">[] = [
+const PLUGIN_METHODS: readonly Exclude<WireMethod, "describeApi" | "waitForApi" | "apiVersion" | (typeof APP_METHODS)[number]>[] = [
   "exportData",
   "getAccounts",
   "updateAccount",
@@ -20,7 +21,9 @@ const PLUGIN_METHODS: readonly Exclude<WireMethod, "describeApi" | "waitForApi" 
  * the browser extension - connects to the local WebSocket server, answers
  * ping and request frames against window.projectionlabPluginAPI - but lives
  * only until the tab reloads. Keep the executor logic in sync with
- * extension/src/page-main.js.
+ * extension/src/page-main.js. The reads of ProjectionLab's own results run
+ * src/appResultsPage.js, embedded from its source, the same function the
+ * extension injects.
  */
 export function buildBootstrapSnippet(port: number, token: string): string {
   const cfg = JSON.stringify({
@@ -32,6 +35,8 @@ export function buildBootstrapSnippet(port: number, token: string): string {
   return `(() => {
   const cfg = ${cfg};
   const PLUGIN_METHODS = ${JSON.stringify(PLUGIN_METHODS)};
+  const APP_METHODS = ${JSON.stringify(APP_METHODS)};
+  const appResultsRequest = ${appResultsRequest.toString()};
   if (window.__plmcpBootstrap) { console.log("[plmcp] bootstrap already running"); return; }
   window.__plmcpBootstrap = true;
   let stopped = false;
@@ -61,6 +66,11 @@ export function buildBootstrapSnippet(port: number, token: string): string {
     return out;
   }
   async function handle(frame, ws) {
+    if (APP_METHODS.includes(frame.method)) {
+      const response = await appResultsRequest(frame);
+      ws.send(JSON.stringify({ type: "response", id: frame.id, ok: response.ok, result: response.result, error: response.error }));
+      return;
+    }
     try {
       if (frame.method !== "waitForApi" && frame.method !== "describeApi" && frame.method !== "apiVersion" && !PLUGIN_METHODS.includes(frame.method)) {
         throw new Error("Not a wire protocol method: " + frame.method);
@@ -96,7 +106,7 @@ export function buildBootstrapSnippet(port: number, token: string): string {
   function connect() {
     if (stopped) return;
     const ws = new WebSocket("ws://127.0.0.1:" + cfg.port);
-    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", token: cfg.token, protocolVersion: cfg.protocolVersion, executor: cfg.executor, instanceId, features: ["expectApiVersion"] }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", token: cfg.token, protocolVersion: cfg.protocolVersion, executor: cfg.executor, instanceId, features: ["expectApiVersion", "appResults"] }));
     ws.onmessage = (ev) => {
       let frame;
       try { frame = JSON.parse(ev.data); } catch { return; }

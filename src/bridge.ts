@@ -1,4 +1,5 @@
 import type { ApiContract } from "./layout.js";
+import type { AppMethod } from "./types/wire.js";
 import type { ExportedData } from "./types/projectionlab.js";
 
 export interface ConnectionStatus {
@@ -25,6 +26,26 @@ export interface ConnectionStatus {
 export type EditAccess = "enabled" | "disabled" | "unsupported";
 
 /**
+ * What a confirmed write reports about the app at the moment it wrote: the
+ * active plan's projection revision and the Chance of Success run revision,
+ * read in the page just before the write. Empty when the executor cannot
+ * read the app's stores. Passed back to projectionlab_get_projection and
+ * projectionlab_get_chance_of_success so they wait for a result that
+ * reflects the write.
+ */
+export interface WriteContext {
+  projection?: { planId: string; revision: number };
+  chanceOfSuccessRunRevision?: number;
+}
+
+/** Compare and What If in the page, with the revisions a write would report. */
+export interface AppBusy {
+  comparing: boolean;
+  whatIf: boolean;
+  context: WriteContext;
+}
+
+/**
  * Surface for reaching window.projectionlabPluginAPI in a live ProjectionLab
  * page. Implemented by ExtensionBridge, which relays over a localhost
  * WebSocket to a browser extension or bootstrap snippet. Tools, resources,
@@ -49,16 +70,40 @@ export interface Bridge {
     accountId: string,
     data: Record<string, unknown>,
     force: boolean | undefined,
-  ): Promise<void>;
-  restoreCurrentFinances(state: unknown): Promise<void>;
-  restorePlans(plans: unknown[]): Promise<void>;
+  ): Promise<WriteContext | void>;
+  restoreCurrentFinances(state: unknown): Promise<WriteContext | void>;
+  restorePlans(plans: unknown[]): Promise<WriteContext | void>;
   /**
    * Writes `plans` unless a plan was added, removed, or saved since `read`
    * was taken, in which case it throws PLAN_CONFLICT and writes nothing. The
    * re-read and the write are atomic: no other operation runs between them.
    */
-  restorePlansIfUnchanged(read: unknown[], plans: unknown[]): Promise<void>;
-  restoreSettings(settings: unknown): Promise<void>;
+  restorePlansIfUnchanged(read: unknown[], plans: unknown[]): Promise<WriteContext | void>;
+  restoreSettings(settings: unknown): Promise<WriteContext | void>;
+  /**
+   * One read of ProjectionLab's own results (src/types/wire.ts AppMethod),
+   * with the API key added. Refused with EXECUTOR_OUTDATED when the
+   * executor does not serve them. Each call is its own operation, so a
+   * caller that polls lets other operations run between polls.
+   */
+  appRequest?(method: AppMethod, options?: Record<string, unknown>): Promise<unknown>;
+  /** Compare and What If in the page, or null when they cannot be read. */
+  appBusy?(): Promise<AppBusy | null>;
   invalidateCache(): void;
   close(): Promise<void>;
+}
+
+/**
+ * The fields a confirmed write result carries from its WriteContext, so the
+ * agent can pass them to the results tools. Empty when the page could not
+ * be read.
+ */
+export function writeContextFields(context: WriteContext | void): WriteContext {
+  if (!context) return {};
+  return {
+    ...(context.projection ? { projection: context.projection } : {}),
+    ...(context.chanceOfSuccessRunRevision !== undefined
+      ? { chanceOfSuccessRunRevision: context.chanceOfSuccessRunRevision }
+      : {}),
+  };
 }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Bridge } from "../bridge.js";
+import { type Bridge, writeContextFields } from "../bridge.js";
 import type { SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
 import {
@@ -388,7 +388,7 @@ export function registerUpdatePlanEventTool(
           `Patching event "${eventLabel(event)}" in "${section}" of plan "${plan.name}" (${Object.keys(changes).length} fields)`,
         );
 
-        await bridge.restorePlansIfUnchanged(plans, updatedPlans);
+        const written = await bridge.restorePlansIfUnchanged(plans, updatedPlans);
 
         // Verify the patched fields on a fresh read. A plan or event the read
         // no longer carries fails verification: with no event to look in, the
@@ -419,6 +419,7 @@ export function registerUpdatePlanEventTool(
               type: "text",
               text: toJson({
                 success: true,
+                ...writeContextFields(written),
                 planName: plan.name,
                 section,
                 event: eventLabel(patched),

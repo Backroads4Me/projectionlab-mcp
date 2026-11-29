@@ -59,7 +59,35 @@ export type WireMethod =
   | "validateApiKey" // params: [{ key }]
   | "describeApi" // params: []
   | "waitForApi" // params: [timeoutMs?]
-  | "apiVersion"; // params: []
+  | "apiVersion" // params: []
+  | AppMethod;
+
+/**
+ * Reads of ProjectionLab's own results from the app's stores, served by
+ * src/appResultsPage.js. Each takes `[{ key, ...options }]` and checks the
+ * key with the Plugin API before reading. Sent only to an executor whose
+ * hello lists the "appResults" feature.
+ * - appState: route, open dialog, Compare and What If, the active plan, and
+ *   the projection and Chance of Success run state.
+ * - openScreen: `{ screen: "plan" | "chanceOfSuccess" }`; opens that screen
+ *   unless the user is already on one, and answers APP_BUSY while a dialog
+ *   is open.
+ * - getProjection: `{ fromYear?, toYear?, fields? }`; the active plan's
+ *   projection, shaped in the page.
+ * - startMonteCarlo: presses ProjectionLab's Run or Re-run on the Chance of
+ *   Success screen.
+ * - getMonteCarlo: `{ metric?, percentiles?, fromYear?, toYear? }`; Chance
+ *   of Success progress or results.
+ */
+export type AppMethod = "appState" | "openScreen" | "getProjection" | "startMonteCarlo" | "getMonteCarlo";
+
+export const APP_METHODS: readonly AppMethod[] = [
+  "appState",
+  "openScreen",
+  "getProjection",
+  "startMonteCarlo",
+  "getMonteCarlo",
+];
 
 /**
  * The methods that only read. Every other method is a write, which the
@@ -74,6 +102,7 @@ export const READ_METHODS: readonly WireMethod[] = [
   "describeApi",
   "waitForApi",
   "apiVersion",
+  ...APP_METHODS,
 ];
 
 /** First frame the executor sends after the socket opens. */
@@ -103,6 +132,7 @@ export interface HelloFrame {
    * Optional behaviors this executor supports. Additive: absent from 1.2.x
    * executors, and the server ignores names it does not know.
    * - "expectApiVersion": the executor honors RequestFrame.expectApiVersion.
+   * - "appResults": the executor serves the AppMethod reads.
    */
   features?: string[];
   /**
@@ -173,6 +203,14 @@ export type WireErrorCode =
   | "CONTRACT_CHANGED"
   /** A write arrived while the extension's Enable agent plan edits switch is off. */
   | "EDITS_DISABLED"
+  /** A dialog is open, or Compare or What If blocks the step. */
+  | "APP_BUSY"
+  /** A store or field the results come from is missing or the wrong type. */
+  | "APP_RESULTS_UNAVAILABLE"
+  /** A Chance of Success run is already going. */
+  | "RUN_IN_PROGRESS"
+  /** No projection yet, or the Run control is missing or disabled. */
+  | "RUN_UNAVAILABLE"
   | "UNKNOWN";
 
 export interface ResponseFrame {

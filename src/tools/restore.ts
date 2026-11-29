@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { toJson } from "../json.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Bridge } from "../bridge.js";
+import { type Bridge, writeContextFields } from "../bridge.js";
 import type { SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
 import {
@@ -252,7 +252,7 @@ export function registerRestoreTools(
           currentFinances: stored,
         });
 
-        await bridge.restoreCurrentFinances(currentFinances);
+        const written = await bridge.restoreCurrentFinances(currentFinances);
 
         const { verified, detail } = await verify(
           bridge,
@@ -267,6 +267,7 @@ export function registerRestoreTools(
               text: toJson(
                 {
                   success: true,
+                  ...writeContextFields(written),
                   verified,
                   ...(detail ? { verificationDetail: detail } : {}),
                   keptAccounts,
@@ -368,7 +369,7 @@ export function registerRestoreTools(
           plans: sectionOf(exportData, "plans"),
         });
 
-        await bridge.restorePlansIfUnchanged(currentPlans, plans);
+        const written = await bridge.restorePlansIfUnchanged(currentPlans, plans);
 
         const { verified, detail } = await verify(bridge, "plans", plans);
 
@@ -379,6 +380,7 @@ export function registerRestoreTools(
               text: toJson(
                 {
                   success: true,
+                  ...writeContextFields(written),
                   verified,
                   ...(detail ? { verificationDetail: detail } : {}),
                   planDiff: diff,
@@ -481,7 +483,7 @@ export function registerRestoreTools(
           settings: stored,
         });
 
-        await bridge.restoreSettings(settings);
+        const written = await bridge.restoreSettings(settings);
 
         const { verified, detail } = await verify(bridge, "settings", settings);
 
@@ -492,6 +494,7 @@ export function registerRestoreTools(
               text: toJson(
                 {
                   success: true,
+                  ...writeContextFields(written),
                   verified,
                   ...(detail ? { verificationDetail: detail } : {}),
                   ...keptSecrets,

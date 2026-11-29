@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Bridge } from "../bridge.js";
+import { type Bridge, writeContextFields } from "../bridge.js";
 import type { SnapshotManager } from "../snapshot.js";
 import { buildPlanClone, verifyPlanClone } from "../clonePlan.js";
 import { requireEditsEnabled } from "../editAccess.js";
@@ -121,7 +121,7 @@ export function registerClonePlanTool(
           "clonePlan",
           `Copying plan "${String(source.name)}" to "${String(clone.name)}"`,
         );
-        await bridge.restorePlansIfUnchanged(plans, [...plans, clone]);
+        const written = await bridge.restorePlansIfUnchanged(plans, [...plans, clone]);
 
         const verifyData = await bridge.exportData({ fresh: true });
         const after = exportSections(verifyData).plans;
@@ -148,6 +148,7 @@ export function registerClonePlanTool(
               type: "text",
               text: toJson({
                 success: true,
+                ...writeContextFields(written),
                 ...preview,
                 summary,
                 verified,

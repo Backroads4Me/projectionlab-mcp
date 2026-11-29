@@ -107,6 +107,10 @@ The server starts without `PL_API_KEY` so it can tell the agent what is missing;
 | `projectionlab_get_settings_report` | Render one plan's settings, or two plans' side by side with a Differs column, as a readable markdown report, and save a print-ready HTML copy under `~/.projectionlab-mcp/reports/` (kept 30 days) | No |
 | `projectionlab_get_plan_report` | Render one plan's inputs and settings as "Plan Inputs and Assumptions", a markdown document to keep, print, or share (for example with a financial advisor), and save a print-ready HTML copy under `~/.projectionlab-mcp/reports/` (kept 30 days); holds no projections | No |
 | `projectionlab_get_current_finances` | Get Current Finances or list typed paths for one account | No |
+| `projectionlab_get_projection` | Read ProjectionLab's own projection of the plan open in the app (outcome, retirement and end-of-plan net worth, a yearly table, milestones, and the Compare reference's projection); opens the plan overview if needed and waits for a settled run. Pass a write's `projection` as `afterProjection` | No plan data; may change the screen |
+| `projectionlab_run_chance_of_success` | Press Run on ProjectionLab's Chance of Success screen and return once the run has started | No plan data; replaces the previous run's results |
+| `projectionlab_get_chance_of_success` | Read ProjectionLab's latest Chance of Success run: progress, the chance of success, outcome counts, percentile bands, milestones and run settings. Pass a write's `chanceOfSuccessRunRevision` as `afterRunRevision` | No |
+| `projectionlab_find_in_app` | Find where a screen, setting, field label, data path or older ProjectionLab name is in the ProjectionLab 5 app; needs no browser connection | No |
 | `projectionlab_update_account` | Patch one Current Finances account by top-level fields or nested dot paths | Yes |
 | `projectionlab_update_plan_event` | Patch one event by top-level fields or nested dot paths | Yes |
 | `projectionlab_add_plan_event` | Add one income or expense item built from ProjectionLab's defaults for its type | Yes |
@@ -116,6 +120,7 @@ The server starts without `PL_API_KEY` so it can tell the agent what is missing;
 | `projectionlab_clone_plan` | Copy a plan to a new, named plan for what-if scenarios | Yes |
 | `projectionlab_delete_plan` | Delete a plan by exact ID; refuses the last plan (dry-run by default) | Yes |
 | `projectionlab_list_snapshots` | List saved pre-mutation snapshots | No |
+| `projectionlab_list_changes` | List the confirmed writes since this server process started, oldest first, each with its plain-language change and the `projectionlab_rollback` call that undoes it; read from the shared snapshot folder, so another MCP host's writes in that window are listed too (`since` sets another window) | No |
 | `projectionlab_diff` | Field-level changes between a snapshot and another snapshot or the live data, or between two plans (`planA` and `planB`) | No |
 | `projectionlab_restore_current_finances` | Replace Current Finances with the supplied data | Yes |
 | `projectionlab_restore_plans` | Replace all plans with the supplied array; an empty array is refused | Yes |
@@ -130,6 +135,7 @@ The server starts without `PL_API_KEY` so it can tell the agent what is missing;
 | `projectionlab://summary` | High-level snapshot: net worth, account breakdown, plan count |
 | `projectionlab://knowledge` | Curated ProjectionLab data-model + FIRE/tax reference (static) |
 | `projectionlab://data-model` | Field meanings, units, and allowed values for path-addressable reads and writes, version-stamped to ProjectionLab 5.0.0 |
+| `projectionlab://app-map` | Where things are in the ProjectionLab 5.0.0 app: each screen's name, click path, route, contents, plan data, help articles and labelled fields (static) |
 | `projectionlab://guide` | Agent guide: setup walkthrough, tool selection, change workflow, privacy rules (static) |
 
 ## Prompts
@@ -144,7 +150,7 @@ The server starts without `PL_API_KEY` so it can tell the agent what is missing;
 
 ## Safety model
 
-Write operations (`update_*`, `restore_*`, `clone_plan`, `delete_plan`) default to **dry-run mode**. Pass `confirm: true` to execute. Each dry run and confirmed result carries a `summary` field: the change in plain words, naming the plan and item and giving old and new values the way ProjectionLab shows them, built from the same redacted values as the JSON beside it. Before any confirmed mutation, the server automatically snapshots the affected data section to disk so you can roll back with `projectionlab_rollback`. Writes are disabled entirely unless the browser extension's **Enable agent plan edits** switch is on (its options page; off by default, takes effect at once). The extension refuses every write in the browser while the switch is off, and the server sends no write to an executor that does not report it on, so the console bootstrap snippet and extension releases without the switch can only read. `projectionlab_check_connection` reports the current state as `writesEnabled`.
+Write operations (`update_*`, `restore_*`, `clone_plan`, `delete_plan`) default to **dry-run mode**. Pass `confirm: true` to execute. Each dry run and confirmed result carries a `summary` field: the change in plain words, naming the plan and item and giving old and new values the way ProjectionLab shows them, built from the same redacted values as the JSON beside it. Before any confirmed mutation, the server automatically snapshots the affected data section to disk so you can roll back with `projectionlab_rollback`, or list the session's confirmed writes and the rollback call for each with `projectionlab_list_changes`. Writes are disabled entirely unless the browser extension's **Enable agent plan edits** switch is on (its options page; off by default, takes effect at once). The extension refuses every write in the browser while the switch is off, and the server sends no write to an executor that does not report it on, so the console bootstrap snippet and extension releases without the switch can only read. `projectionlab_check_connection` reports the current state as `writesEnabled`. Writes are also refused with `APP_BUSY` while ProjectionLab is in Compare or What If mode, checked in the dry run and again just before the write; a confirmed write's result carries `projection` and `chanceOfSuccessRunRevision`, the revisions read just before it, for the results tools.
 
 Every write that replaces the plans array re-reads the plans just before writing and refuses with `PLAN_CONFLICT` if any plan was added, removed, or saved in ProjectionLab since the tool read them, so an edit made in the ProjectionLab UI, or a write by another agent's server instance, is never silently overwritten. `projectionlab_update_plan_section` also returns a `planVersion` in its dry run; pass it back as `expectedPlanVersion` when confirming to refuse the write if the plan was saved after the preview.
 
@@ -217,12 +223,14 @@ metrics for comparing a plan before and after a change. Current Finances
 balances are inputs. Mutation before/after values verify that the requested
 input changed, but they do not measure the plan's financial impact.
 
-ProjectionLab's Plugin API currently exposes plan definitions and simulation
-settings, but not a supported method to recalculate and retrieve projected
-ending net worth or a completed Chance of Success result. After a confirmed
-mutation, re-read the targeted input through MCP for verification, then
-recalculate the plan and run Chance of Success in the ProjectionLab UI before
-drawing a conclusion.
+ProjectionLab's Plugin API has no method that returns results, so the
+results tools read them from the app in the user's tab, for the plan open
+there. After a confirmed mutation, re-read the targeted input for
+verification, then call `projectionlab_get_projection` with the write's
+`projection` as `afterProjection`. For Chance of Success, start a new run
+with `projectionlab_run_chance_of_success` when the user asks, and read it
+with `projectionlab_get_chance_of_success`. The server never computes a
+result; every figure is ProjectionLab's.
 
 ## Secret handling
 

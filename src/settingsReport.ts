@@ -229,11 +229,13 @@ export function renderSettingsReport(
   return shown.join("\n").trimEnd() + "\n";
 }
 
-function planView(plan: PlanObj): PlanView {
+function planView(rawPlan: PlanObj): PlanView {
+  // Scrubbed once, so names and values reach the report the same way.
+  const plan = redactSecrets(rawPlan, { byName: true }) as PlanObj;
   const sections = {} as Record<PlanSettingSection, unknown>;
   const leaves = {} as Record<PlanSettingSection, Map<string, unknown>>;
   for (const section of PLAN_SETTING_SECTIONS) {
-    const data = redactSecrets(plan[section], { byName: true });
+    const data = plan[section];
     sections[section] = data;
     // No section argument, so rate schedules stay whole arrays.
     leaves[section] = new Map(

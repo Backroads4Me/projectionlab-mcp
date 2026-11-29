@@ -108,8 +108,8 @@ export function registerListChangesTool(
         let outsideWindow = 0;
         for (const saved of await snapshots.list()) {
           const at = Date.parse(saved.timestamp);
-          // A record with no readable time belongs to no window, and a
-          // hand-edited or truncated file can omit either field.
+          // A record with no readable time belongs to no window; it is
+          // counted, not listed.
           if (Number.isNaN(at) || at < window.cutoff) {
             outsideWindow += 1;
             continue;
@@ -118,8 +118,8 @@ export function registerListChangesTool(
             at,
             snapshotId: saved.id,
             timestamp: saved.timestamp,
-            operation: saved.operation ?? "",
-            sections: saved.sections ?? [],
+            operation: saved.operation,
+            sections: saved.sections,
           });
         }
 

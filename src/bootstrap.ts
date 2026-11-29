@@ -67,8 +67,13 @@ export function buildBootstrapSnippet(port: number, token: string): string {
   }
   async function handle(frame, ws) {
     if (APP_METHODS.includes(frame.method)) {
-      const response = await appResultsRequest(frame);
-      ws.send(JSON.stringify({ type: "response", id: frame.id, ok: response.ok, result: response.result, error: response.error }));
+      try {
+        const response = await appResultsRequest(frame);
+        ws.send(JSON.stringify({ type: "response", id: frame.id, ok: response.ok, result: response.result, error: response.error }));
+      } catch (err) {
+        const msg = err && err.message ? err.message : String(err);
+        try { ws.send(JSON.stringify({ type: "response", id: frame.id, ok: false, error: { code: "UNKNOWN", message: msg } })); } catch { /* the socket closed */ }
+      }
       return;
     }
     try {

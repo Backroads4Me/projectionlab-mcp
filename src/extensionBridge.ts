@@ -1037,12 +1037,16 @@ export class ExtensionBridge implements Bridge {
    */
   private async readAppBusy(): Promise<AppBusy | null> {
     await this.executorSocket();
-    if (!this.connAppResults || !config.apiKey) return null;
+    if (!this.connAppResults || !config.apiKey) {
+      log.debug("extension", "Compare and What If check skipped: the executor cannot read the app's stores");
+      return null;
+    }
     let state: unknown;
     try {
       state = await this.request("appState", [{ key: config.apiKey }]);
     } catch (err) {
       if (err instanceof ProjectionLabError && ["APP_RESULTS_UNAVAILABLE", "UNKNOWN"].includes(err.code)) {
+        log.warn("extension", `Compare and What If check skipped: ${err.code}: ${err.message}`);
         return null;
       }
       throw err;

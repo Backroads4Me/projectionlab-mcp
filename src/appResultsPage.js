@@ -78,8 +78,11 @@ export async function appResultsRequest(request) {
 
   function compareState(store) {
     const compare = store("compare");
-    const inner = compare.compare;
-    if (!isObject(inner)) throw unavailable("compare store has no compare state");
+    // No comparison state yet means Compare is off; a present one this reader
+    // cannot parse is unreadable, like a missing store.
+    const raw = compare.compare;
+    if (raw !== null && raw !== undefined && !isObject(raw)) throw unavailable("compare state");
+    const inner = isObject(raw) ? raw : {};
     return {
       comparing: compare.isComparing === true || inner.active === true,
       whatIf: compare.isWhatIf === true,
@@ -221,7 +224,7 @@ export async function appResultsRequest(request) {
         referenceName: compare.referenceName,
         whatIf: compare.whatIf,
         type: compare.type,
-        years: yearTable(compare.run, options),
+        years: referenceYears(compare.run, options),
       };
     } else if (compare.comparing) {
       comparison = { referenceName: compare.referenceName, whatIf: compare.whatIf, type: compare.type, years: null };
@@ -251,6 +254,12 @@ export async function appResultsRequest(request) {
         })),
       compare: comparison,
     };
+  }
+
+  // A reference run not computed yet reads as no years, as when it is absent.
+  function referenceYears(run, options) {
+    if (!isObject(run) || !Array.isArray(run.data) || run.data.length === 0) return null;
+    return yearTable(run, options);
   }
 
   function chanceOfSuccess(store, router, options) {
@@ -362,7 +371,7 @@ export async function appResultsRequest(request) {
     if (current.dialogOpen) throw fail("APP_BUSY", "A dialog is open in ProjectionLab. Ask the user to finish or close it, then try again.");
     if (current.monteCarlo.running) throw fail("RUN_IN_PROGRESS", "A Chance of Success run is already in progress.");
     const buttons = [...globalThis.document.querySelectorAll('button[aria-label="Run"], button[aria-label="Re-run"]')];
-    const button = buttons.find((candidate) => !candidate.disabled && candidate.offsetParent !== null);
+    const button = buttons.find((candidate) => !candidate.disabled && candidate.getClientRects().length > 0);
     if (!button) throw fail("RUN_UNAVAILABLE", "ProjectionLab's Run button is missing or disabled.");
     button.click();
     return { pressed: button.getAttribute("aria-label"), runRevisionBefore: current.monteCarlo.runRevision, plan: current.activePlan, route: current.route };

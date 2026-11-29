@@ -83,9 +83,11 @@ When evaluating plan elements or answering user questions, anchor claims with ta
 Evaluate a plan change primarily with ProjectionLab's projected ending net worth
 and Chance of Success from a completed simulation. Current Finances net worth is
 an input balance sheet, not an outcome. Mutation before/after values verify that
-the requested input changed; they do not measure its financial impact. The
-Plugin API currently does not expose a supported calculation/result method, so
-recalculate both outcomes in the UI after applying a change.
+the requested input changed; they do not measure its financial impact. Read
+both outcomes from ProjectionLab after a change: projectionlab_get_projection
+(passing the write's \`projection\` as \`afterProjection\`) for ending net
+worth, and projectionlab_get_chance_of_success for a run the user has started or
+asked you to start with projectionlab_run_chance_of_success.
 
 ## Account tax vocabulary
 
@@ -166,8 +168,9 @@ slightly differently.
 2. Cash flow by phase; flag pure-drawdown years and the gap before Social
    Security starts.
 3. Withdrawal rate now and after guaranteed income begins.
-4. Sequence risk: what a poor-return start does to the plan. Only a run in the
-   ProjectionLab UI can show it.
+4. Sequence risk: what a poor-return start does to the plan. Only a
+   ProjectionLab Chance of Success run can show it; read it with
+   projectionlab_get_chance_of_success.
 5. Roth conversion efficiency: bracket headroom versus the ACA, IRMAA and NIIT
    ceilings; compare lifetime taxes and net legacy, not just the tax now.
 6. Longevity: does the plan last well past life expectancy?

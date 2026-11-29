@@ -46,7 +46,7 @@ Plans use milestone-driven lifecycle phases. Each plan contains:
 - assets.events[] - real estate, vehicles with depreciation/appreciation
 - variables - tax settings, inflation, returns, drawdown order, IRMAA, estate config
 - withdrawalStrategy - SWR settings, spend mode
-- montecarlo - simulation config (CANNOT run remotely, review settings only)
+- montecarlo - simulation config; ProjectionLab runs it (projectionlab_run_chance_of_success, only when the user asks)
 - priorities.events[] - savings contribution priorities
 
 Cross-references: milestone IDs in event start.value/end.value; accountId links plan accounts to current finances.
@@ -60,12 +60,13 @@ The primary measures of a plan change are:
 
 Current Finances balances are inputs, not outcome measures. Before/after values
 returned by mutation tools are field-level safety diffs that prove the requested
-input changed; they do not establish financial impact. The Plugin API currently
-exposes plan definitions and Monte Carlo configuration, but not a supported way
-to recalculate and read these two outcomes. Never substitute current net worth,
-an input diff, or an unrun simulation setting for an outcome. Ask the user to
-recalculate the plan and run Chance of Success in the ProjectionLab UI, then
-compare the resulting ending net worth and success percentage.
+input changed; they do not establish financial impact. ProjectionLab computes
+both outcomes, and the server never does: read ending net worth with
+projectionlab_get_projection and the latest run with
+projectionlab_get_chance_of_success, and start a new run with
+projectionlab_run_chance_of_success only when the user asks. Never substitute
+current net worth, an input diff, or an unrun simulation setting for an
+outcome. Attribute every figure to ProjectionLab.
 
 ## Mutation Safety
 
@@ -75,8 +76,9 @@ If changes are requested:
 3. Dry-run with confirm: false, show preview
 4. Only apply with confirm: true after explicit approval
 5. Re-fetch the exact setting, event, or account and verify the requested input
-6. State that input verification is not impact evaluation; use UI-calculated
-   ending net worth and Chance of Success for the before/after decision`;
+6. State that input verification is not impact evaluation; use ProjectionLab's
+   ending net worth and Chance of Success, read after the change (pass the
+   write's projection as afterProjection), for the before/after decision`;
 
 export function registerPrompts(server: McpServer, _bridge: Bridge) {
   // --- Analyze Plan ---
@@ -231,7 +233,7 @@ Start by calling projectionlab_check_connection, then fetch the accounts and var
 Start by calling projectionlab_check_connection, then:
 - projectionlab_get_plan_report {"planIdentifier": ${JSON.stringify(planName)}}
 
-Show me the report as returned, without adding analysis or recommendations. Then give me the print-ready copy's file:// link with one plain step: click it, or paste it into a browser's address bar, then use the page's "Print or save as PDF" button. The report holds my private figures, so never send it anywhere outside this conversation.`,
+Show me the report as returned, without adding analysis or recommendations. Then, if the result gives a print-ready copy's file:// link, give me that link with one plain step: click it, or paste it into a browser's address bar, then use the page's "Print or save as PDF" button. If the result says the copy could not be saved, say so and do not make up a link. The report holds my private figures, so never send it anywhere outside this conversation.`,
           },
         },
       ],

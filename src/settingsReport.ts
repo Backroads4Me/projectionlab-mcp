@@ -250,7 +250,7 @@ function planView(plan: PlanObj): PlanView {
     }
   }
   return {
-    name: planDisplayName(plan),
+    name: redactSecrets(planDisplayName(plan), { byName: true }),
     sections,
     leaves,
     milestones: milestoneNames(plan),

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Bridge } from "../bridge.js";
 import { errorResult, ProjectionLabError } from "../errors.js";
 import { toJson } from "../json.js";
+import { redactSecrets } from "../redact.js";
 import type { AppMethod } from "../types/wire.js";
 
 /** How often the server reads the page while it waits. Each read is its own
@@ -196,6 +197,13 @@ async function settledProjection(
     if (Date.now() >= deadline) break;
     await sleep(POLL_MS);
   }
+  if (after !== undefined && seen === after) {
+    throw new ProjectionLabError(
+      "PROJECTION_TIMEOUT",
+      `ProjectionLab has not re-run the projection since the write within ${PROJECTION_WAIT_MS / 1000} seconds. The user is on ${route}.`,
+      "A change the projection does not depend on leaves it as it was: read it again without afterProjection.",
+    );
+  }
   throw new ProjectionLabError(
     "PROJECTION_TIMEOUT",
     `ProjectionLab did not finish a projection run within ${PROJECTION_WAIT_MS / 1000} seconds. The user is on ${route}.`,
@@ -328,8 +336,9 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         "opens the Chance of Success screen (refused with APP_BUSY while a dialog is open), presses Run or " +
         "Re-run, and returns once the run has started, leaving the user on that screen. Then read the " +
         "result with projectionlab_get_chance_of_success. A new run replaces the previous results. The run " +
-        "saves nothing; before it starts ProjectionLab resets the plan's stored chart metric if that is not " +
-        "one of the plan's metrics, as it does when the user presses Run. Start a run only when the user asks.",
+        "changes no plan input, but before it starts ProjectionLab resets the plan's stored chart metric if " +
+        "that is not one of the plan's metrics, as it does when the user presses Run. It works with plan " +
+        "edits off and takes no confirm step, so start a run only when the user asks for one.",
       inputSchema: { planId: planIdArg },
       annotations: {
         readOnlyHint: false,
@@ -350,17 +359,19 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
           );
         }
         await app(bridge, "openScreen", { screen: "chanceOfSuccess" });
-        const deadline = Date.now() + RUN_START_WAIT_MS;
+        const pressDeadline = Date.now() + RUN_START_WAIT_MS;
         let pressed: { pressed: string; runRevisionBefore: number | null; route: string } | undefined;
         while (!pressed) {
           try {
             pressed = await app(bridge, "startMonteCarlo");
           } catch (err) {
             // The screen may still be mounting its Run button.
-            if (!(err instanceof ProjectionLabError) || err.code !== "RUN_UNAVAILABLE" || Date.now() >= deadline) throw err;
+            if (!(err instanceof ProjectionLabError) || err.code !== "RUN_UNAVAILABLE" || Date.now() >= pressDeadline) throw err;
             await sleep(POLL_MS);
           }
         }
+        // Waiting for the button and waiting for the run each get the full time.
+        const startDeadline = Date.now() + RUN_START_WAIT_MS;
         for (;;) {
           const now = await app<AppState>(bridge, "appState");
           const revision = now.monteCarlo.runRevision;
@@ -378,7 +389,7 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
               next: "call projectionlab_get_chance_of_success",
             });
           }
-          if (Date.now() >= deadline) break;
+          if (Date.now() >= startDeadline) break;
           await sleep(POLL_MS);
         }
         throw new ProjectionLabError(
@@ -497,6 +508,7 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
   );
 }
 
+/** A result, scrubbed like every other read of page data. */
 function text(value: unknown) {
-  return { content: [{ type: "text" as const, text: toJson(value) }] };
+  return { content: [{ type: "text" as const, text: toJson(redactSecrets(value, { byName: true })) }] };
 }

@@ -6,7 +6,8 @@ import { log } from "./logger.js";
  * Deletes the files in `dir` ending in `extension` whose last modification is
  * older than `days`. Files with other extensions are left alone, and a file
  * it cannot read or delete is skipped with a warning. `scope` names the
- * caller in log lines.
+ * caller in log lines. A `days` that is not a positive number deletes
+ * nothing.
  */
 export async function pruneOlderThan(
   dir: string,
@@ -14,6 +15,10 @@ export async function pruneOlderThan(
   days: number,
   scope: string,
 ): Promise<void> {
+  if (!Number.isFinite(days) || days <= 0) {
+    log.warn(scope, `Not pruning ${dir}: retention must be a positive number of days, not ${days}`);
+    return;
+  }
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
   const files = await readdir(dir);
 

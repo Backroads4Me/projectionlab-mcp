@@ -297,6 +297,27 @@ test("a record without a time or sections cannot break the list", async () => {
   assert.equal(body.session.changesOutsideWindow, 1);
 });
 
+test("a record with a mistyped operation or sections is counted, not listed", async () => {
+  resetDir();
+  const snapshots = new SnapshotManager();
+  const now = new Date().toISOString();
+  writeFileSync(
+    join(SNAPSHOT_DIR, "00000000-0000-4000-8000-000000000009.json"),
+    JSON.stringify({ id: "00000000-0000-4000-8000-000000000009", timestamp: now, operation: 42, sections: ["plans"] }),
+  );
+  writeFileSync(
+    join(SNAPSHOT_DIR, "00000000-0000-4000-8000-00000000000a.json"),
+    JSON.stringify({ id: "00000000-0000-4000-8000-00000000000a", timestamp: now, operation: "deletePlan", sections: ["plans", 5] }),
+  );
+  const kept = await snapshots.create("deletePlan", ["plans"], { plans: [] });
+
+  const { result, body } = await call(register(snapshots));
+
+  assert.notEqual(result.isError, true);
+  assert.deepEqual(body.changes.map((change) => change.snapshotId), [kept.id]);
+  assert.equal(body.session.changesOutsideWindow, 2);
+});
+
 test("plan item additions and removals are named in words", async () => {
   const { changeSummary } = await import("../dist/changeSummary.js");
   assert.equal(

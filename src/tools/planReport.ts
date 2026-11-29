@@ -4,6 +4,7 @@ import type { Bridge } from "../bridge.js";
 import { errorResult } from "../errors.js";
 import { renderPlanReport } from "../planReport.js";
 import { planDisplayName, planNotFoundError, requirePlans, resolvePlan } from "../plans.js";
+import { redactSecrets } from "../redact.js";
 import { savePrintCopy } from "../reportCopy.js";
 
 export function registerPlanReportTool(server: McpServer, bridge: Bridge) {
@@ -50,7 +51,9 @@ export function registerPlanReportTool(server: McpServer, bridge: Bridge) {
         const plan = resolvePlan(plans, planIdentifier);
         if (!plan) throw planNotFoundError(plans, planIdentifier);
         const markdown = renderPlanReport(data, plan);
-        const name = planDisplayName(plan);
+        // The name the report shows, so the saved copy's title and file name
+        // are scrubbed the way its body is.
+        const name = redactSecrets(planDisplayName(plan), { byName: true });
         const note = await savePrintCopy(markdown, `Plan Inputs and Assumptions: ${name}`, name);
         return {
           content: [

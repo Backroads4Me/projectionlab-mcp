@@ -181,6 +181,23 @@ test("getProjection filters years and carries the Compare reference's projection
   assert.deepEqual(result.compare.years.map((year) => year.year), [2031]);
 });
 
+test("getProjection reads while the Compare reference has not run yet", async () => {
+  install({ overrides: { compare: { isComparing: true, isWhatIf: false, compare: { active: true, type: "plan", referenceName: "Copy", simulationRun: { data: [] } } } } });
+  const { result } = await call("getProjection");
+  assert.equal(result.compare.referenceName, "Copy");
+  assert.equal(result.compare.years, null);
+  assert.ok(result.years.length > 0);
+});
+
+test("appState reads a compare store with no comparison state as Compare off", async () => {
+  install({ overrides: { compare: { isComparing: false, isWhatIf: false } } });
+  const { result } = await call("appState");
+  assert.equal(result.comparing, false);
+  assert.equal(result.whatIf, false);
+  install({ overrides: { compare: { isComparing: true, isWhatIf: false } } });
+  assert.equal((await call("appState")).result.comparing, true);
+});
+
 test("getProjection without a run answers RUN_UNAVAILABLE", async () => {
   page.stores.get("plan").simulationRun = null;
   assert.equal((await call("getProjection")).error.code, "RUN_UNAVAILABLE");
@@ -246,7 +263,7 @@ test("startMonteCarlo presses an enabled, visible Run button on its screen", asy
   assert.equal((await call("startMonteCarlo")).error.code, "RUN_UNAVAILABLE");
 
   let clicks = 0;
-  const button = { disabled: false, offsetParent: {}, click: () => (clicks += 1), getAttribute: () => "Re-run" };
+  const button = { disabled: false, getClientRects: () => [{}], click: () => (clicks += 1), getAttribute: () => "Re-run" };
   install({ route: "/chance-of-success", button });
   const { result } = await call("startMonteCarlo");
   assert.equal(clicks, 1);
@@ -254,6 +271,9 @@ test("startMonteCarlo presses an enabled, visible Run button on its screen", asy
   assert.equal(result.runRevisionBefore, 3);
 
   install({ route: "/chance-of-success", button: { ...button, disabled: true } });
+  assert.equal((await call("startMonteCarlo")).error.code, "RUN_UNAVAILABLE");
+
+  install({ route: "/chance-of-success", button: { ...button, getClientRects: () => [] } });
   assert.equal((await call("startMonteCarlo")).error.code, "RUN_UNAVAILABLE");
 
   install({

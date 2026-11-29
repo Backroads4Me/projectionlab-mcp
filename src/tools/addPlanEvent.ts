@@ -143,10 +143,7 @@ function assertSupportedType(section: AddableEventSection, type: string): void {
   );
 }
 
-function assertAllowedPaths(
-  pathChanges: Record<string, unknown>,
-  timing: { start?: unknown; end?: unknown },
-): void {
+function assertAllowedPaths(pathChanges: Record<string, unknown>): void {
   for (const path of Object.keys(pathChanges)) {
     const root = path.split(".")[0];
     if (RESERVED_PATHS.includes(root)) {
@@ -156,11 +153,11 @@ function assertAllowedPaths(
         "Choose the kind of item with section and type; the id is assigned",
       );
     }
-    if ((root === "start" || root === "end") && timing[root] !== undefined) {
+    if (root === "start" || root === "end") {
       throw new ProjectionLabError(
         "INVALID_INPUT",
-        `Set "${root}" with either the ${root} input or pathChanges, not both`,
-        `Prefer the ${root} input`,
+        `Set "${root}" with the ${root} input, not pathChanges`,
+        `Pass ${root} as { year }, { milestone } or { keyword }`,
       );
     }
     if (root === "name" || root === "amount") {
@@ -271,7 +268,7 @@ export function registerAddPlanEventTool(
         await requireEditsEnabled(bridge);
         assertSupportedType(section, type);
         if (pathChanges !== undefined) {
-          assertAllowedPaths(pathChanges, { start, end });
+          assertAllowedPaths(pathChanges);
           const redactedPaths = findRedactedSecretPaths(pathChanges);
           if (redactedPaths.length > 0) {
             throw redactedSecretsError("pathChanges", redactedPaths);

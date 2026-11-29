@@ -4,6 +4,7 @@ import type { Bridge } from "../bridge.js";
 import { ProjectionLabError, errorResult } from "../errors.js";
 import { PLAN_SETTING_SECTIONS } from "../planSettings.js";
 import { planDisplayName, planNotFoundError, requirePlans, resolvePlan } from "../plans.js";
+import { redactSecrets } from "../redact.js";
 import { savePrintCopy } from "../reportCopy.js";
 import { renderSettingsReport } from "../settingsReport.js";
 
@@ -81,11 +82,18 @@ export function registerSettingsReportTool(server: McpServer, bridge: Bridge) {
           }
           selected.push(second);
         }
+        // Plan year 1 is the year the data was read, as in the plan report.
+        const readAt = (data as { exportedAt?: unknown }).exportedAt;
+        const firstPlanYear =
+          typeof readAt === "number" && Number.isFinite(readAt)
+            ? new Date(readAt).getFullYear()
+            : new Date().getFullYear();
         const report = renderSettingsReport(selected, {
           section,
           differencesOnly,
+          firstPlanYear,
         });
-        const names = selected.map((plan) => planDisplayName(plan));
+        const names = selected.map((plan) => redactSecrets(planDisplayName(plan), { byName: true }));
         const note = await savePrintCopy(
           report,
           `Plan settings: ${names.join(" vs ")}`,

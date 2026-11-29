@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Bridge } from "../bridge.js";
+import { type Bridge, writeContextFields } from "../bridge.js";
 import type { SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
 import {
@@ -367,7 +367,7 @@ export function registerAddPlanEventTool(
           `Adding a "${type}" event to "${section}" of plan "${plan.name}"`,
         );
 
-        await bridge.restorePlansIfUnchanged(plans, updatedPlans);
+        const written = await bridge.restorePlansIfUnchanged(plans, updatedPlans);
 
         // Verify every leaf of the new event on a fresh read, matched by id.
         const verifyData = await bridge.exportData({ fresh: true });
@@ -403,6 +403,7 @@ export function registerAddPlanEventTool(
                 summary,
                 verified,
                 snapshotId: snapshot.id,
+                ...writeContextFields(written),
                 ...(verified
                   ? {}
                   : {

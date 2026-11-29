@@ -44,7 +44,7 @@ The server starts listening immediately. Tool calls made before an executor conn
 3. The browser serializes your financial state to JSON and returns it.
 4. The server selects or summarizes the requested data, redacts secrets where appropriate, and returns it to the MCP host. Results above the inline size limit are written to a protected local export file and returned as a file pointer. A short-lived export cache avoids re-serializing the complete state on every read; every write invalidates it.
 
-### C. Write Operations & Safety Flow (`update_*`, `restore_*`, `clone_plan`)
+### C. Write Operations & Safety Flow (`update_*`, `add_plan_event`, `remove_plan_event`, `restore_*`, `clone_plan`)
 
 The Plugin API provides a targeted `updateAccount` operation for Current Finances and whole-area restore operations (`restorePlans` and the others) for everything else. Plan edits, including `clone_plan`, are built as a complete new plans array and written with `restorePlans`. The server builds safe patches on top of those primitives and enforces a multi-layered safety net:
 

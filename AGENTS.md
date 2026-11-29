@@ -124,7 +124,8 @@ checks on Node 20 for every pull request and push to `main`.
 
 ## Safety model (do not weaken)
 
-- Writes (`update_*`, `restore_*`, `clone_plan`) are **dry-run by default**;
+- Writes (`update_*`, `add_plan_event`, `remove_plan_event`, `restore_*`,
+  `clone_plan`, `delete_plan`) are **dry-run by default**;
   execute only with `confirm: true`.
 - Every confirmed mutation **auto-snapshots** the affected section first
   (`SnapshotManager.create`) so `projectionlab_rollback` can undo it.

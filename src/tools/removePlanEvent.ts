@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Bridge } from "../bridge.js";
+import { type Bridge, writeContextFields } from "../bridge.js";
 import type { SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
 import { ProjectionLabError, errorResult } from "../errors.js";
@@ -214,7 +214,7 @@ export function registerRemovePlanEventTool(
           `Removing event "${label}" from "${section}" of plan "${plan.name}"`,
         );
 
-        await bridge.restorePlansIfUnchanged(plans, updatedPlans);
+        const written = await bridge.restorePlansIfUnchanged(plans, updatedPlans);
 
         // Verify on a fresh read: the plan is there, one event fewer, and none
         // carries the removed id.
@@ -243,6 +243,7 @@ export function registerRemovePlanEventTool(
                 summary,
                 verified,
                 snapshotId: snapshot.id,
+                ...writeContextFields(written),
                 message: verified
                   ? "Event removed and verified. Snapshot saved automatically; roll back with projectionlab_rollback to restore it."
                   : "Removal sent but could not be verified. Check with projectionlab_get_plan_section; roll back with projectionlab_rollback if needed.",

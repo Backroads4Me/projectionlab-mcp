@@ -70,6 +70,9 @@ The server also stores, on your computer only:
   undone (`~/.projectionlab-mcp/snapshots` unless you set `PL_SNAPSHOT_DIR`);
 - copies of results too large to return in the conversation, so you or the
   assistant can read them from disk (`~/.projectionlab-mcp/exports`);
+- a print-ready copy of each plan report and settings report you ask for,
+  holding that report's plan figures, owner-only, so you can open it in a
+  browser to print or save as PDF (`~/.projectionlab-mcp/reports`);
 - the shared token (`~/.projectionlab-mcp/ws-token`).
 
 ProjectionLab itself handles your account and data under its own privacy
@@ -80,9 +83,9 @@ ProjectionLab's page, under your own session.
 
 - Extension settings stay in your browser until you remove the extension,
   which deletes them.
-- The server deletes snapshots and large-result export files older than
-  30 days. You can delete them, or the whole `~/.projectionlab-mcp/` folder,
-  at any time.
+- The server deletes snapshots, large-result export files and report copies
+  older than 30 days. You can delete them, or the whole
+  `~/.projectionlab-mcp/` folder, at any time.
 
 ## Permissions
 

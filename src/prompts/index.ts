@@ -209,6 +209,35 @@ Start by calling projectionlab_check_connection, then fetch the accounts and var
     }),
   );
 
+  // --- Plan Report ---
+  server.registerPrompt(
+    "plan-report",
+    {
+      description:
+        "One plan's inputs and assumptions as a document to keep, print, or share, " +
+        "with a print-ready copy that saves as PDF.",
+      argsSchema: {
+        planName: z.string().describe("Name of the plan to report on"),
+      },
+    },
+    async ({ planName }) => ({
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text: `Create the Plan Inputs and Assumptions report for my ProjectionLab plan "${planName}".
+
+Start by calling projectionlab_check_connection, then:
+- projectionlab_get_plan_report {"planIdentifier": ${JSON.stringify(planName)}}
+
+Show me the report as returned, without adding analysis or recommendations. Then give me the print-ready copy's file:// link with one plain step: click it, or paste it into a browser's address bar, then use the page's "Print or save as PDF" button. The report holds my private figures, so never send it anywhere outside this conversation.`,
+          },
+        },
+      ],
+    }),
+  );
+
   // --- Review Assumptions ---
   server.registerPrompt(
     "review-assumptions",

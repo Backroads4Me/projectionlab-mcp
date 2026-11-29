@@ -265,6 +265,13 @@ export function eventLabel(event: unknown): string {
   return "unnamed";
 }
 
+/** A plan's name for reports: its name, else its id, else "Unnamed plan". */
+export function planDisplayName(plan: PlanObj): string {
+  return typeof plan.name === "string" && plan.name !== ""
+    ? plan.name
+    : String(plan.id ?? "Unnamed plan");
+}
+
 /** Milestone names by id, from a plan's `milestones` section. */
 export function milestoneNames(plan: unknown): Map<string, string> {
   const names = new Map<string, string>();

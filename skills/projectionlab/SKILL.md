@@ -120,6 +120,10 @@ start, offer workflows like these:
 - **Explain the plan**: `projectionlab_get_settings_report` for one plan or two
   side by side; `projectionlab_diff` for exact differences between plans or
   against a snapshot.
+- **Export a plan's inputs**: `projectionlab_get_plan_report` writes one
+  plan's inputs and assumptions as a document the user can keep, print, or
+  share, such as with a financial advisor who builds an independent plan
+  from it.
 - **Scenarios**: `projectionlab_clone_plan`, then change the copy (retire
   earlier, lower returns, add a home purchase) so the user compares results in
   ProjectionLab.
@@ -151,6 +155,7 @@ narrowest read that answers the question.
 | One section of a plan, one event, or one path in it | `projectionlab_get_plan_section` |
 | Assumptions, Chance of Success, withdrawal strategy | `projectionlab_get_plan_settings` |
 | A readable report of a plan's settings, or two plans' settings side by side | `projectionlab_get_settings_report` |
+| One plan's inputs and assumptions as a document to keep, print, or share | `projectionlab_get_plan_report` |
 | Current Finances, or one account's editable paths | `projectionlab_get_current_finances` |
 | Everything (rarely needed) | `projectionlab_export_data` |
 | Snapshots already saved (id, time, operation, sections) | `projectionlab_list_snapshots` |
@@ -179,9 +184,28 @@ narrowest read that answers the question.
   with the choice that would use them. Add
   `comparePlanIdentifier` for a second plan's column and a Differs marker, and
   `differencesOnly: true` to list only what differs. Show the report as
-  returned. Use it when the user asks to see, review or compare settings; use
+  returned. Like the plan report, it also saves a print-ready HTML copy
+  under `~/.projectionlab-mcp/reports/` and gives its path and a `file://`
+  link; give the user the link and the same step. Use it when the user asks to see, review or compare settings; use
   `projectionlab_get_plan_settings` for the paths a write needs, and
   `projectionlab_diff` with `planA` and `planB` for events and accounts.
+- `projectionlab_get_plan_report` returns "Plan Inputs and Assumptions" for
+  one plan: the household and life expectancies, Current
+  Finances (shared by every plan), each milestone with its date, income,
+  expenses, flows, how the plan treats each account and asset, and the plan
+  settings in effect. Only settings in effect are listed, and a start or
+  end at a milestone shows the date it falls on. It holds no projections or
+  Chance of Success; a reviewer builds their own result from the same
+  inputs. Names follow the on-screen labels and secret-named fields are
+  redacted. It also saves a print-ready HTML copy, owner-only, under
+  `~/.projectionlab-mcp/reports/` and gives its path and a `file://` link.
+  The folder is hidden in Finder and File Explorer, so give the user the
+  link with one plain step: click it, or paste it into the browser's address
+  bar, then use the page's "Print or save as PDF" button. Copies are deleted
+  30 days after they were written, so tell the user to save the PDF wherever
+  they want to keep it. Show the report as
+  returned; it holds the user's private figures, so never send it outside
+  the conversation yourself.
 - `projectionlab_get_current_finances` with an exact `accountId` and
   `listPaths: true` lists that account's editable paths. Real-estate assets
   (`type: "real-estate"` in `assets`) carry a `realEstate` block:
@@ -243,8 +267,8 @@ checklist, and an index of ProjectionLab help articles),
 `projectionlab://data-model` (field meanings, units, and allowed values for
 `listPaths` writes, version-stamped), `projectionlab://summary` and
 `projectionlab://plan-data` (full export).
-Prompts: `analyze-plan` and `optimize-tax` (`planName`), `compare-plans`
-(`plan1`, `plan2`), `review-assumptions` (`planName`).
+Prompts: `analyze-plan`, `optimize-tax` and `plan-report` (`planName`),
+`compare-plans` (`plan1`, `plan2`), `review-assumptions` (`planName`).
 
 Account vocabulary: `projectionlab://knowledge` defines the account types. Say
 `taxable`, `tax-deferred` or `tax-free`; do not say "pre-tax" or "post-tax".

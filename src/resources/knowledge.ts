@@ -124,6 +124,9 @@ tax-deferred and taxable.
   year's tax from a taxable account rather than from withholding keeps more
   money inside the tax-free account.
 
+ProjectionLab's glossary of the everyday financial terms used above:
+https://projectionlab.com/financial-terms
+
 ## Tax concepts that gate conversions
 
 Only the shape of each rule is here. ProjectionLab computes with the
@@ -144,8 +147,7 @@ slightly differently.
   just over a tier boundary pays the whole higher charge. A conversion in one
   year can raise premiums two years later. If the user is already on Medicare
   when the plan starts, ProjectionLab estimates that lookback income in the
-  first two plan years, and the actual rule applies from year 3
-  (https://projectionlab.com/help/medicare-premium-change).
+  first two plan years, and the actual rule applies from year 3.
 - **NIIT (net investment income tax)**: a surtax on investment income (gains,
   dividends, interest, rent) once MAGI is above an income threshold. It raises
   the cost of a year that mixes a conversion with investment income.
@@ -175,72 +177,295 @@ slightly differently.
 ## ProjectionLab help articles
 
 ProjectionLab's own pages, linked for the user and summarized here for a model
-with no web access. The bracketed tag is the plan section or area this reference
-uses for it. The summaries are ours, not ProjectionLab's wording. Glossary of
-financial terms: https://projectionlab.com/financial-terms
+with no web access. Group headings name the plan section or Current Finances
+area a page writes to, and the bracketed tag names the fields in it that the
+page sets. Pages that set nothing the data model records are listed under
+"Other pages" rather than guessed into a section. Link the page for the user
+when a how-to question needs the app's own steps. The summaries are ours, not
+ProjectionLab's wording.
 
-- **Withdrawal Strategy mode** [withdrawalStrategy]
-  https://projectionlab.com/help/textbook-withdrawals - a comparison mode
-  for classic rules (initial percentage, variable percentage withdrawal,
-  Guyton-Klinger) that starts at a chosen year or milestone. While it is on,
-  its rule replaces most other plan events, so most plans leave it off.
-- **Flows, the cash flow priorities** [priorities]
-  https://projectionlab.com/help/plan-your-savings-with-flows - Flows (the
-  \`priorities\` section in the data) send income to savings goals,
-  contributions, extra debt payments and transfers, earliest-added first.
-- **Mandatory goals ("Always Fund")** [priorities]
-  https://projectionlab.com/help/plan-your-savings-with-flows - an Always Fund flow is paid
-  ahead of the other flows, selling from other accounts when income falls short.
-- **Milestones** [milestones]
-  https://projectionlab.com/help/manage-milestones - lifecycle markers
-  triggered by age, date, balance, or a combination of criteria; other events
-  anchor their start and end to them. Retirement and Life Expectancy cannot be
-  deleted.
-- **Drawdown order** [variables; the chart is app only]
-  https://projectionlab.com/help/withdrawal-order - the order
-  accounts are liquidated in to cover a yearly shortfall. The graph and its red
-  early-withdrawal penalty line are a UI view of that order.
-- **Roth conversions** [accounts; the optimizer is app only]
-  https://projectionlab.com/help/roth-conversion - Optimize searches conversion
-  strategies against brackets, IRMAA and legacy goals with a beam search, then
-  writes the chosen schedule into the plan's accounts. This server can read and
-  edit such a schedule; it cannot run the search.
-- **Bond allocation and location** [accounts, variables]
-  https://projectionlab.com/help/dividends-and-bonds - the bond
-  percentage is set plan-wide and can be overridden per account, and the other
-  accounts adjust to keep the plan-wide target, with a warning when it cannot
-  balance. Bond location chooses which accounts hold bonds first.
-- **Custom growth and dividend rates** [accounts]
-  https://projectionlab.com/help/set-account-growth-dividends-and-fees - an
-  account's custom growth or dividend rate covers its stock portion; the bond
-  portion follows the plan's bond settings unless the account's bond allocation
-  is overridden to 0%. In Chance of Success such a rate is either held fixed or
-  sampled like the rest of the simulation.
-- **IRMAA surcharges** [variables; the optimizer is app only]
-  https://projectionlab.com/help/medicare-premium-change - tiered Medicare
-  Part B and Part D surcharges set by MAGI two years earlier, where crossing a
-  tier by any amount costs the whole surcharge. When the user is already on
-  Medicare at plan start, ProjectionLab estimates the lookback income for the
-  first two plan years.
-- **Plan vs Chance of Success** [montecarlo; results are app only]
-  https://projectionlab.com/help/plan-vs-chance-of-success - the Plan tab is one
-  fixed path at fixed growth; Chance of Success runs many trials over historical
-  or randomized market data. All other tabs follow the Plan tab, not the trial
-  outcomes.
-- **Simulation engine** [app only]
-  https://projectionlab.com/help/how-each-year-is-estimated - the app simulates a full
-  year at a time (income, withholding, expenses, debt, dividends, prior-year
-  taxes, RMDs) and turns a surplus into savings and a shortfall into
-  withdrawals.
-- **Flexible spending** [expenses; the feature is app only]
-  https://projectionlab.com/help/flex-spending - an optional rule that raises
-  or cuts spending with portfolio performance against earlier all-time highs,
-  scoped either to all spending or to discretionary expenses only.
-- **Plugins and external accounts** [Current Finances; app only]
+### Current Finances: household, accounts, debts, balances [currentFinances, accounts, accountHistory]
+
+- **Add someone to your household** [household]
+  https://projectionlab.com/help/add-someone-to-your-household - a partner, a
+  child, or someone else you support, with their costs and accounts.
+- **Add an account** [accounts: balance, costBasis]
+  https://projectionlab.com/help/add-an-account - the bank, investment, and
+  retirement accounts you already hold; what you add later is a Flow.
+- **Update your current balances** [accounts: balance]
+  https://projectionlab.com/help/update-account-balances - today's account,
+  property, and debt values together on Net Worth.
+- **Add or edit past balances** [accountHistory]
+  https://projectionlab.com/help/add-or-correct-past-balances - a balance dated
+  before today, which leaves today's balance as it is.
+- **Import or export balance history** [accountHistory]
+  https://projectionlab.com/help/import-or-export-balance-history - past
+  balances in from a spreadsheet, or the history out as CSV.
+- **Keep balances updated with plugins** [settings: plugins; Current Finances balances]
   https://projectionlab.com/help/plugins - ProjectionLab does not link to banks;
   plugins (Lunch Money, YNAB, Monarch, or your own code) write balances into
   Current Finances through the Plugin API, which has to be enabled in account
   settings. This server uses that same API.
+- **Change the type of an account or plan item** [accounts: type, subtype]
+  https://projectionlab.com/help/change-the-type-of-an-account-or-plan-item -
+  retype an account, asset, debt, income, or expense and keep its history.
+- **Add a loan or other debt** [accounts: kind debt]
+  https://projectionlab.com/help/add-a-loan-or-other-debt - a mortgage, student
+  loan, credit card, or line of credit you owe today.
+- **Plan student loan payments and forgiveness** [accounts: kind debt]
+  https://projectionlab.com/help/student-loans - when payments begin, an earlier
+  payoff, and a forgiveness date.
+- **Add property or another asset you already own** [accounts: kind real-asset]
+  https://projectionlab.com/help/add-property-or-an-asset-you-own - a home,
+  rental, or vehicle at its full value today, with its loan entered separately.
+- **Choose when you can use each account** [accounts: withdraw, withdrawAge, liquidity]
+  https://projectionlab.com/help/when-you-can-use-each-account - when an account
+  becomes available to draw on, and which available account comes first.
+- **Why is there an early withdrawal penalty?** [accounts: EWAge, hasEWPenalty, EWPenaltyRate]
+  https://projectionlab.com/help/early-withdrawal-penalty - the account being
+  used before its qualified age and the settings behind the penalty.
+- **Plan RMDs and other required withdrawals** [accounts: rmdType]
+  https://projectionlab.com/help/plan-required-withdrawals - each account's
+  required-withdrawal regime and the taxable income it adds.
+- **Add an Inherited IRA** [accounts: rmdType]
+  https://projectionlab.com/help/plan-with-an-inherited-ira - the inherited
+  account type that drives its required distributions.
+- **Set account growth, dividends, and fees** [accounts: investmentGrowthType, dividendType, yearlyFee]
+  https://projectionlab.com/help/set-account-growth-dividends-and-fees - a
+  custom rate covers the account's stock portion while its bond portion keeps
+  following the plan's bond rates, unless its bond share is set to 0%. A custom
+  rate can stay fixed or move with the Chance of Success trials.
+- **Schedule a manual Roth conversion** [accounts: the event's rothConversions]
+  https://projectionlab.com/help/schedule-a-manual-roth-conversion - set
+  conversion amounts and years on one retirement account instead of following a
+  tax target.
+
+### Plan income events [income]
+
+- **Add income to your plan** [income]
+  https://projectionlab.com/help/add-income-to-your-plan - salary, hourly pay,
+  bonus, side income, and one-time money, with raises and part-time cutbacks.
+- **Add retirement contributions** [income]
+  https://projectionlab.com/help/retirement-contributions - a contribution hangs
+  off the salary that funds it, along with the employer match.
+- **Add Social Security and other government benefits** [income: estimateIncome, primaryInsuranceAmount, expectedPercent]
+  https://projectionlab.com/help/social-security - estimate the benefit from
+  earnings history or enter a known figure, and compare claiming ages.
+- **Add pension or annuity income** [income]
+  https://projectionlab.com/help/add-pension-or-annuity-income - payments you
+  already know, a pension estimated from salary, and survivor payments.
+- **Model self-employment income** [income]
+  https://projectionlab.com/help/model-self-employment-income - Side Hustle
+  income entered as business profit before personal tax.
+- **Model RSU grants and vesting** [income]
+  https://projectionlab.com/help/rsu-grants - the value that vests each year,
+  the tax on it, and what is left to save or spend.
+
+### Plan expense events [expenses]
+
+- **Add expenses to your plan** [expenses: spendingType, healthcareType, taxDeductible, fundWithAccounts]
+  https://projectionlab.com/help/adding-expenses-to-your-plan - everyday and
+  later spending, essential versus discretionary, and which account pays.
+- **Plan for ACA Marketplace coverage** [expenses: healthcareType aca]
+  https://projectionlab.com/help/plan-for-aca-marketplace-coverage - the full
+  premium, the Premium Tax Credit, and the years you expect coverage.
+- **Plan for Medicare costs** [expenses: healthcareType]
+  https://projectionlab.com/help/medicare-costs - the Medicare expense each
+  adult carries from 65, with coverage and premium choices.
+- **Plan charitable giving during your lifetime** [expenses]
+  https://projectionlab.com/help/plan-charitable-giving-during-your-lifetime -
+  gifts entered as expenses; giving from the estate is a separate setting.
+- **Set up Flexible Spending** [expenses: spendingType; the rule runs in the app]
+  https://projectionlab.com/help/flex-spending - spending rules keyed to how the
+  portfolio sits against its previous high, scoped to all spending or to
+  discretionary spending only.
+
+### Plan priorities (Flows) [priorities]
+
+- **Plan your savings with Flows** [priorities: desiredContribution, amount, accountId]
+  https://projectionlab.com/help/plan-your-savings-with-flows - Fund with Income
+  flows are funded in the order you set within each section; an Always Fund flow
+  runs ahead of them all and can use other eligible accounts when income falls
+  short. An unlimited Maximize Contribution flow takes everything left at its
+  position, so it normally goes last.
+- **Build a cash reserve or emergency fund** [priorities]
+  https://projectionlab.com/help/build-a-cash-reserve-or-emergency-fund - a flow
+  that builds an account to a target balance and tops it back up.
+- **Plan extra debt payments** [priorities]
+  https://projectionlab.com/help/extra-debt-payments - a flow that pays a debt
+  beyond its required payment.
+- **Plan a Backdoor Roth IRA contribution** [priorities]
+  https://projectionlab.com/help/backdoor-roth - the yearly-contribution-limit
+  choice on a Roth IRA flow, which lifts the direct income restriction.
+- **Plan a Mega Backdoor Roth contribution** [priorities]
+  https://projectionlab.com/help/model-mega-backdoor-roth - a Roth workplace
+  flow with the Mega Backdoor contribution type and the salary it comes from.
+
+### Plan assets and real property [assets]
+
+- **Plan a home or property purchase** [assets: start, downPayment, interestRate, monthlyPayment]
+  https://projectionlab.com/help/plan-a-home-or-property-purchase - when and how
+  to buy, with the tax, insurance, and maintenance the property starts with.
+- **Plan a property sale** [assets]
+  https://projectionlab.com/help/plan-a-property-sale - the sale date, selling
+  costs, and where the proceeds go.
+- **Model a rental property** [assets: generateIncome, maintenanceRate, insuranceRate, monthlyHOA, taxRate]
+  https://projectionlab.com/help/rental-property - the rent it brings in, what
+  it costs to own, and a future sale.
+- **Plan recurring purchases and replacements** [assets: repeat]
+  https://projectionlab.com/help/recurring-purchases - the same asset bought
+  again on a cadence.
+
+### Plan milestones [milestones]
+
+- **Use milestones to time changes in your plan** [milestones: criteria]
+  https://projectionlab.com/help/manage-milestones - lifecycle markers triggered
+  by age, date, year, or balance; other events anchor their start and end to
+  them. Retirement and Life Expectancy cannot be deleted.
+- **Use Life Map to see your plan's milestones** [milestones; the timeline is app only]
+  https://projectionlab.com/help/use-life-map - the milestones on one timeline,
+  with how long each chapter of the plan runs.
+
+### Plan settings: variables [variables]
+
+- **Set growth and inflation rates** [variables: assumptionsMode, inflation, investmentReturn, dividendRate, bondInvestmentReturn, bondDividendRate]
+  https://projectionlab.com/help/set-growth-and-inflation-rates - steady rates, a
+  backtested sequence of good and bad years, or custom curves.
+- **Reinvest dividends or spend them, and set your bond mix** [variables: dividendSettings, bondSettings]
+  https://projectionlab.com/help/dividends-and-bonds - whether dividends stay
+  invested or pay into cash flow, the bond percentage over time that the plan
+  rebalances to each year, and which accounts hold bonds first. An account with
+  its own bond setting keeps it.
+- **Change an amount over time** [income, expenses, assets: yearlyChange]
+  https://projectionlab.com/help/change-an-amount-over-time - one steady rate for
+  a salary or cost, or a different pattern at each life stage.
+- **Choose how to enter future amounts** [income, expenses: amount]
+  https://projectionlab.com/help/future-amounts - whether an amount starting in a
+  later year means today's money, the money actually paid then, or money grown
+  from today.
+- **Set a Surplus Strategy for leftover income** [variables: cashFlowDefault]
+  https://projectionlab.com/help/leftover-income - Save Anything Left Over adds
+  the remainder to cash; Spend Anything Left Over makes it discretionary
+  spending.
+- **Set up taxes for your plan** [variables: filingStatus, estimateTaxes; currentFinances: location]
+  https://projectionlab.com/help/set-your-tax-assumptions - location, filing
+  status, and the tax assumptions the plan estimates with.
+- **Use a custom tax model** [variables: estimateTaxes]
+  https://projectionlab.com/help/use-a-custom-tax-model - replace the built-in
+  estimate with your own rates where it does not cover the location, or to test
+  another tax system.
+- **Set up a Tax Strategy** [variables: taxStrategy]
+  https://projectionlab.com/help/set-up-a-tax-strategy - conversions,
+  withdrawals, and sales working toward one limit, such as a bracket, a Medicare
+  surcharge cliff, or a subsidy, with guardrails.
+- **Compare tax strategies** [variables: taxStrategy.type compare]
+  https://projectionlab.com/help/compare-tax-strategies - ready-made strategies
+  side by side across taxes, withdrawals, and end-of-plan results.
+- **Plan Roth conversions** [variables: rothConversionStrategy, taxStrategy; the search runs in the app]
+  https://projectionlab.com/help/roth-conversion - yearly conversions up to a tax
+  target you choose, from a ready-made strategy, one you build, or a search.
+  The schedule lands in the plan's accounts, which this server can read and
+  edit; it cannot run the search.
+- **Use Strategy Optimizer to find a tax strategy** [variables: taxStrategy; the search runs in the app]
+  https://projectionlab.com/help/use-strategy-optimizer - searches combinations
+  of targets, guardrails, and actions against a goal such as lower lifetime tax
+  or a larger legacy, then ranks the results.
+- **Use Gain Harvesting** [variables: gainHarvestingStrategy.enabled]
+  https://projectionlab.com/help/set-up-gain-harvesting - realize gains up to a
+  tax target, such as the 0% federal capital gains bracket, and rebuild cost
+  basis by buying back.
+- **Keep withdrawals under a tax limit with Withdrawal Shielding** [variables: drawdownBlendingStrategy.enabled]
+  https://projectionlab.com/help/set-up-withdrawal-shielding - prefer tax-free
+  sources when a taxable withdrawal would pass the income limit you set.
+- **Choose your withdrawal order** [variables: drawdownOrder]
+  https://projectionlab.com/help/withdrawal-order - the order account categories
+  cover a shortfall. The chart beside each source and its early-withdrawal
+  warning are a view of that order.
+- **Set your estate assumptions and heirs** [variables: estate]
+  https://projectionlab.com/help/set-estate-assumptions-and-heirs - the taxes and
+  costs expected when the estate is settled, and who receives the remainder.
+
+### Plan settings: montecarlo (Chance of Success) [montecarlo]
+
+- **Run Chance of Success** [montecarlo: trials, sampling, mode, trialMetric]
+  https://projectionlab.com/help/run-chance-of-success - run the trials, choose
+  the market data, and choose how trials are drawn and scored.
+- **Why Chance of Success can differ from your Plan** [montecarlo; results are app only]
+  https://projectionlab.com/help/plan-vs-chance-of-success - the Plan tab is one
+  fixed path at fixed growth; Chance of Success runs many trials over historical
+  or randomized market data. All other tabs follow the Plan tab, not the trial
+  outcomes.
+
+### Plan settings: withdrawalStrategy [withdrawalStrategy]
+
+- **Use Textbook Withdrawals** [withdrawalStrategy: strategy, start, income, spendMode]
+  https://projectionlab.com/help/textbook-withdrawals - systematic rules such as
+  Initial Percentage, Fixed Percentage, Variable Percentage Withdrawal, and
+  Guyton-Klinger, starting at a year or milestone. From that start it replaces
+  ordinary spending with its own withdrawal expense, while property purchases
+  and sales, transfers, and required distributions still run; the plan's
+  drawdown order still funds them.
+
+### Application and plan settings [settings]
+
+- **Change when a plan year starts** [settings: plan.alignment]
+  https://projectionlab.com/help/change-year-alignment - calendar years, a tax
+  year, or a month you choose, for every plan without its own alignment.
+- **Set a Main Plan** [settings: plan]
+  https://projectionlab.com/help/set-a-main-plan - which plan represents the
+  real household and Net Worth, and what changing it moves across plans.
+
+### How the app works the numbers out [app only]
+
+- **How ProjectionLab estimates a year of your plan** [app only]
+  https://projectionlab.com/help/how-each-year-is-estimated - the order of
+  contributions, withdrawals, and growth inside a year, which is why a balance
+  is not balance times return.
+- **Explore a year in Tax Analytics** [app only]
+  https://projectionlab.com/help/tax-analytics - the income, taxes, deductions,
+  and credits behind the plan, with one year open in detail.
+- **Why is tax withheld different from tax owed?** [variables: withholding; the figures are app only]
+  https://projectionlab.com/help/tax-withheld-vs-tax-owed - withholding paid
+  during the year against the tax owed, settled by the next year's refund or
+  payment, including after a Roth conversion.
+- **Why did my Medicare premium change?** [variables: taxStrategy.irmaaCeiling; the surcharge is computed in the app]
+  https://projectionlab.com/help/medicare-premium-change - the IRMAA surcharge on
+  Parts B and D, set by the income of the year two years earlier and charged in
+  tiers, so crossing a cliff by any amount costs the whole surcharge. Where the
+  user is already on Medicare at plan start, ProjectionLab estimates that
+  lookback income for the first two plan years.
+- **Why did my ACA subsidy change?** [variables: taxStrategy.acaCeiling; computed in the app]
+  https://projectionlab.com/help/aca-subsidy-reconciliation - the Premium Tax
+  Credit follows the whole year's household income, so a conversion or a sale
+  moves it even when the healthcare expense did not change.
+- **What is Net Legacy and how is it calculated?** [variables: estate; the figure is app only]
+  https://projectionlab.com/help/net-legacy - what heirs and charities could
+  receive at the end of the plan, after tax and the costs of settling the
+  estate.
+
+### Other pages [no field the data model records]
+
+- **Transfer money between accounts**
+  https://projectionlab.com/help/account-transfers - a Transfer under Plan >
+  Flows moves an existing balance between accounts, to a debt, or to Gift or
+  External; the data model records no transfer fields.
+- **Plan early withdrawals with 72(t)/SEPP**
+  https://projectionlab.com/help/plan-72t-sepp-withdrawals - an equal-payment
+  schedule on the account's 72(t) settings, which lifts the early-withdrawal
+  penalty but not the tax.
+- **Create, copy, and switch plans**
+  https://projectionlab.com/help/create-new-plan - another saved plan for
+  another possibility, what a copy takes, and what every plan shares.
+- **Set Custom Starting Conditions for a plan**
+  https://projectionlab.com/help/set-custom-starting-conditions-for-a-plan - one
+  plan keeps its own starting accounts and balances instead of the latest Net
+  Worth.
+- **Use a Fixed Date plan and track Actual Progress**
+  https://projectionlab.com/help/fixed-date-plans - a projection frozen at one
+  date and its starting finances, compared with the balances actually recorded.
+- **Choose what your plan metrics include**
+  https://projectionlab.com/help/choose-what-your-plan-metrics-include - what
+  counts as Spending, Effective Tax Rate, Liquid Net Worth, and Net Legacy.
 `;
 
 export function registerKnowledgeResource(server: McpServer) {

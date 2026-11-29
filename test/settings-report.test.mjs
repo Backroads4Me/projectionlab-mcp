@@ -335,3 +335,10 @@ test("the tool saves a print-ready owner-only HTML copy and gives its path and l
   assert.match(html, /<title>Plan settings: Main Plan vs Retire Early<\/title>/);
   assert.match(html, /Print or save as PDF/);
 });
+
+test("the tool is not marked read-only, since it saves a print-ready copy", () => {
+  let annotations;
+  registerSettingsReportTool({ registerTool(name, definition) { if (name === "projectionlab_get_settings_report") annotations = definition.annotations; } }, {});
+  assert.equal(annotations.readOnlyHint, false);
+  assert.equal(annotations.destructiveHint, false);
+});

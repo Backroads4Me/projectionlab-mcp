@@ -55,7 +55,7 @@ export function registerSettingsReportTool(server: McpServer, bridge: Bridge) {
           ),
       },
       annotations: {
-        readOnlyHint: true,
+        readOnlyHint: false,
         destructiveHint: false,
         openWorldHint: true,
       },

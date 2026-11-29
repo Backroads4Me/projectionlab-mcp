@@ -501,3 +501,10 @@ test("an empty topic list filters nothing", () => {
   const plan = exportForReport().documents.plans[0];
   assert.equal(renderSettingsReport([plan], { topics: [] }), renderSettingsReport([plan]));
 });
+
+test("the tool is not marked read-only, since it saves a print-ready copy", () => {
+  let annotations;
+  registerPlanReportTool({ registerTool(name, definition) { if (name === "projectionlab_get_plan_report") annotations = definition.annotations; } }, {});
+  assert.equal(annotations.readOnlyHint, false);
+  assert.equal(annotations.destructiveHint, false);
+});

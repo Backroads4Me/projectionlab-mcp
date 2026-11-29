@@ -93,6 +93,8 @@ checks on Node 20 for every pull request and push to `main`.
   and `projectionlab_find_in_app`.
 - `src/linkedFields.ts`: the plan event fields ProjectionLab 5 copies from a
   linked Current Finances item, which plan writes refuse to change.
+- `src/planEventTemplates.ts`: the income and expense type templates, taken
+  from ProjectionLab 5's type registries, that `add_plan_event` builds from.
 - `src/snapshot.ts`: pre-write snapshots + retention.
 - `src/secureFs.ts`: owner-only directory and file writes.
 - `src/tools/*`: one file per tool or closely related group (`restore.ts`,
@@ -122,7 +124,8 @@ checks on Node 20 for every pull request and push to `main`.
 
 ## Safety model (do not weaken)
 
-- Writes (`update_*`, `restore_*`, `clone_plan`) are **dry-run by default**;
+- Writes (`update_*`, `add_plan_event`, `remove_plan_event`, `restore_*`,
+  `clone_plan`, `delete_plan`) are **dry-run by default**;
   execute only with `confirm: true`.
 - Every confirmed mutation **auto-snapshots** the affected section first
   (`SnapshotManager.create`) so `projectionlab_rollback` can undo it.

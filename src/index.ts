@@ -27,6 +27,8 @@ import { registerDiffTool } from "./tools/diff.js";
 import { registerUpdateAccountTool } from "./tools/updateAccount.js";
 import { registerUpdatePlanSectionTool } from "./tools/updatePlanSection.js";
 import { registerUpdatePlanEventTool } from "./tools/updatePlanEvent.js";
+import { registerAddPlanEventTool } from "./tools/addPlanEvent.js";
+import { registerRemovePlanEventTool } from "./tools/removePlanEvent.js";
 import { registerClonePlanTool } from "./tools/clonePlan.js";
 import { registerDeletePlanTool } from "./tools/deletePlan.js";
 import { registerUpdatePlanSettingsTool } from "./tools/updatePlanSettings.js";
@@ -93,6 +95,8 @@ async function main() {
   registerUpdateAccountTool(server, bridge, snapshots);
   registerUpdatePlanSectionTool(server, bridge, snapshots);
   registerUpdatePlanEventTool(server, bridge, snapshots);
+  registerAddPlanEventTool(server, bridge, snapshots);
+  registerRemovePlanEventTool(server, bridge, snapshots);
   registerUpdatePlanSettingsTool(server, bridge, snapshots);
   registerClonePlanTool(server, bridge, snapshots);
   registerDeletePlanTool(server, bridge, snapshots);

@@ -39,7 +39,7 @@ export function registerPlanReportTool(server: McpServer, bridge: Bridge) {
           ),
       },
       annotations: {
-        readOnlyHint: true,
+        readOnlyHint: false,
         destructiveHint: false,
         openWorldHint: true,
       },

@@ -34,6 +34,7 @@ import { registerRestoreTools } from "./tools/restore.js";
 import { registerSnapshotTools } from "./tools/snapshots.js";
 import { registerFindInAppTool } from "./tools/findInApp.js";
 import { registerProjectionTools } from "./tools/projection.js";
+import { registerListChangesTool } from "./tools/listChanges.js";
 
 // Resources
 import { registerPlanDataResource } from "./resources/planData.js";
@@ -99,6 +100,9 @@ async function main() {
 
   // Register snapshot/rollback tools
   registerSnapshotTools(server, bridge, snapshots);
+  // Lists the confirmed writes from the saved backups alone, so it takes the
+  // snapshot manager and no bridge: it works with no browser connected.
+  registerListChangesTool(server, snapshots);
 
   // Register resources
   registerPlanDataResource(server, bridge);

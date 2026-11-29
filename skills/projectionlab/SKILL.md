@@ -168,6 +168,7 @@ narrowest read that answers the question.
 | Snapshots already saved (id, time, operation, sections) | `projectionlab_list_snapshots` |
 | What changed between a snapshot and now, or between two snapshots | `projectionlab_diff` |
 | Does a plan I rebuilt by hand match the original | `projectionlab_diff` with `planA` and `planB` |
+| The confirmed writes since this server started, with the undo for each | `projectionlab_list_changes` |
 
 - `projectionlab_describe_schema` lists accounts by type. Every asset
   appears with `marketValue` and `loanBalance` instead of `balance`, and a
@@ -262,6 +263,21 @@ narrowest read that answers the question.
   either mode and reports the paths that differ with no values at all, which is
   what to use when the user wants to know whether two plans agree without sending
   their contents to the model.
+- `projectionlab_list_changes` answers "what has this session changed?" in one
+  read-only call: the confirmed writes since this server process started, oldest
+  first, each with its time, its operation, the sections its backup holds, the
+  change in plain words, and the exact `projectionlab_rollback` call that
+  undoes it. A dry run saves no backup, so nothing is listed until a write is
+  confirmed. A backup holds whole sections, so an entry names the kind of write
+  and the data it saved, not which plan or item changed; use
+  `projectionlab_diff` with the entry's `snapshotId` for the values. A rollback
+  restores a whole section, so undoing one change also undoes every later write
+  to that section. The window starts when this server process started, so
+  writes an earlier session made are left out; pass `since` (an ISO 8601 time
+  carrying an explicit `Z` or `±HH:MM` offset) to widen it. The backups sit in
+  a folder every server process on the machine shares and do not record which
+  one took them, so a write another MCP host made in the same window is listed
+  too.
 - Results over about 100,000 characters are written to
   `~/.projectionlab-mcp/exports/` and returned as a file path (pruned
   automatically after 30 days). Read the parts you need from the file.
@@ -656,6 +672,13 @@ Change progress:
   `projectionlab_list_snapshots` shows them, including the pre-rollback
   snapshot a confirmed rollback saves, so a rollback is undone by rolling
   back once more with `nBack: 1`.
+- **Answer "what have we changed?" with the change log, not memory.**
+  `projectionlab_list_changes` lists the confirmed writes since this server started, oldest
+  first, each with the change in plain words and the exact
+  `projectionlab_rollback` call that undoes it, so a rollback is named by its
+  `snapshotId` rather than counted back by hand. It is a read of the saved
+  backups, so it works with no browser connected and while plan edits are
+  turned off.
 - **`PLAN_CONFLICT`** means a plan was saved after the tool read it, in
   ProjectionLab or by another agent, so the write was refused to avoid
   overwriting that change. Re-run the

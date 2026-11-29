@@ -32,6 +32,7 @@ import { registerDeletePlanTool } from "./tools/deletePlan.js";
 import { registerUpdatePlanSettingsTool } from "./tools/updatePlanSettings.js";
 import { registerRestoreTools } from "./tools/restore.js";
 import { registerSnapshotTools } from "./tools/snapshots.js";
+import { registerFindInAppTool } from "./tools/findInApp.js";
 
 // Resources
 import { registerPlanDataResource } from "./resources/planData.js";
@@ -39,6 +40,7 @@ import { registerSummaryResource } from "./resources/summary.js";
 import { registerKnowledgeResource } from "./resources/knowledge.js";
 import { registerGuideResource } from "./resources/guide.js";
 import { registerDataModelResource } from "./resources/dataModel.js";
+import { registerAppMapResource } from "./resources/appMap.js";
 
 // Prompts
 import { registerPrompts } from "./prompts/index.js";
@@ -79,6 +81,8 @@ async function main() {
   // Compares snapshots against each other or against the live export, so it
   // needs the snapshot manager but never writes to it.
   registerDiffTool(server, bridge, snapshots);
+  // Answers from the built-in app map; needs no browser.
+  registerFindInAppTool(server);
 
   // Register write tools
   registerUpdateAccountTool(server, bridge, snapshots);
@@ -98,6 +102,7 @@ async function main() {
   registerKnowledgeResource(server);
   registerGuideResource(server);
   registerDataModelResource(server);
+  registerAppMapResource(server);
 
   // Register prompts
   registerPrompts(server, bridge);

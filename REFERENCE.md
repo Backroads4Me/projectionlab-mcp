@@ -107,6 +107,7 @@ The server starts without `PL_API_KEY` so it can tell the agent what is missing;
 | `projectionlab_get_settings_report` | Render one plan's settings, or two plans' side by side with a Differs column, as a readable markdown report, and save a print-ready HTML copy under `~/.projectionlab-mcp/reports/` (kept 30 days) | No |
 | `projectionlab_get_plan_report` | Render one plan's inputs and settings as "Plan Inputs and Assumptions", a markdown document to keep, print, or share (for example with a financial advisor), and save a print-ready HTML copy under `~/.projectionlab-mcp/reports/` (kept 30 days); holds no projections | No |
 | `projectionlab_get_current_finances` | Get Current Finances or list typed paths for one account | No |
+| `projectionlab_find_in_app` | Find where a screen, setting, field label, data path or older ProjectionLab name is in the ProjectionLab 5 app; needs no browser connection | No |
 | `projectionlab_update_account` | Patch one Current Finances account by top-level fields or nested dot paths | Yes |
 | `projectionlab_update_plan_event` | Patch one event by top-level fields or nested dot paths | Yes |
 | `projectionlab_update_plan_settings` | Patch existing assumptions, Monte Carlo, or withdrawal settings by path | Yes |
@@ -128,6 +129,7 @@ The server starts without `PL_API_KEY` so it can tell the agent what is missing;
 | `projectionlab://summary` | High-level snapshot: net worth, account breakdown, plan count |
 | `projectionlab://knowledge` | Curated ProjectionLab data-model + FIRE/tax reference (static) |
 | `projectionlab://data-model` | Field meanings, units, and allowed values for path-addressable reads and writes, version-stamped to ProjectionLab 5.0.0 |
+| `projectionlab://app-map` | Where things are in the ProjectionLab 5.0.0 app: each screen's name, click path, route, contents, plan data, help articles and labelled fields (static) |
 | `projectionlab://guide` | Agent guide: setup walkthrough, tool selection, change workflow, privacy rules (static) |
 
 ## Prompts

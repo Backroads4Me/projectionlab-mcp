@@ -239,6 +239,7 @@ test("the delete tool requires a non-blank planId at the schema", () => {
   const server = fakeServer();
   registerDeletePlanTool(server, fakeBridge({ plans: samplePlans() }), {
     create: async () => ({ id: "unused" }),
+    guard: (_snapshot, write) => write(),
   });
   const schema = server.tools.get("projectionlab_delete_plan").definition.inputSchema;
   assert.equal(schema.planId.safeParse("").success, false);

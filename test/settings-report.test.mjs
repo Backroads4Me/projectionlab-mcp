@@ -326,7 +326,7 @@ test("the tool saves a print-ready owner-only HTML copy and gives its path and l
   const path = /Print-ready copy: (\S+\.html)/.exec(note)?.[1];
   assert.ok(path, note);
   assert.ok(path.startsWith(join(process.env.HOME, ".projectionlab-mcp", "reports")));
-  assert.match(path, /settings-main-plan-vs-retire-early-\d{4}-\d{2}-\d{2}\.html$/);
+  assert.match(path, /settings-main-plan-vs-retire-early-\d{4}-\d{2}-\d{2}-\d{6}\.html$/);
   const link = /Link: (file:\/\/\S+)/.exec(note)?.[1];
   assert.ok(link, note);
   assert.equal(fileURLToPath(link), path);

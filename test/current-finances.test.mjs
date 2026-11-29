@@ -122,6 +122,7 @@ test("Current Finances path patch validates dry-run, preserves siblings, snapsho
     },
   };
   const snapshots = {
+    guard: (_snapshot, write) => write(),
     async create(operation, sections, data) {
       actions.push({ kind: "snapshot" });
       assert.equal(operation, "updateAccount");
@@ -203,6 +204,7 @@ test("Current Finances updates reject unsafe input before snapshot or mutation",
   };
   let snapshotCalled = false;
   registerUpdateAccountTool(server, bridge, {
+    guard: (_snapshot, write) => write(),
     async create() {
       snapshotCalled = true;
     },
@@ -254,7 +256,7 @@ test("Current Finances updates refuse while plan edits are off, before reading",
       bridgeCalled = true;
     },
   };
-  registerUpdateAccountTool(server, bridge, { create: async () => {} });
+  registerUpdateAccountTool(server, bridge, { create: async () => {}, guard: (_snapshot, write) => write(), });
 
   editAccess.value = "disabled";
   try {

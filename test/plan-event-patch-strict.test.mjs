@@ -71,6 +71,7 @@ function setup() {
     },
   };
   const snapshots = {
+    guard: (_snapshot, write) => write(),
     async create() {
       actions.push("snapshot");
       return { id: "snap-1" };

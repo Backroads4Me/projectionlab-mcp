@@ -14,7 +14,8 @@ export function reportDir(): string {
   return join(homedir(), ".projectionlab-mcp", "reports");
 }
 
-/** A file name from a name and the local date: "main-plan-2026-11-28.html". */
+/** A file name from a name and the local date and time, to the second, so
+ * each report keeps its own copy: "main-plan-2026-11-28-143005.html". */
 export function reportFileName(name: string, now = new Date()): string {
   const slug =
     name
@@ -23,7 +24,9 @@ export function reportFileName(name: string, now = new Date()): string {
       .replace(/^-+|-+$/g, "")
       .slice(0, 60) || "plan";
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${slug}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.html`;
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `${slug}-${date}-${time}.html`;
 }
 
 /**

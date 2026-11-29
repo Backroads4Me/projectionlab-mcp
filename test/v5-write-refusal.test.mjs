@@ -72,6 +72,7 @@ function snapshotStore() {
   };
   return {
     created,
+    guard: (_snapshot, write) => write(),
     async create(...args) {
       created.push(args);
       return { id: "never" };

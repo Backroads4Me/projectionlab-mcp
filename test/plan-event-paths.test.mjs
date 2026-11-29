@@ -148,6 +148,7 @@ test("event path changes preserve nested siblings, snapshot, and verify", async 
     },
   };
   const snapshots = {
+    guard: (_snapshot, write) => write(),
     async create(operation, sections, data) {
       actions.push("snapshot");
       assert.equal(operation, "updatePlanEvent");
@@ -231,7 +232,7 @@ test("event update requires exactly one patch mode before reading", async () => 
       return asV5Export(initialState());
     },
   };
-  registerUpdatePlanEventTool(server, bridge, { create: async () => {} });
+  registerUpdatePlanEventTool(server, bridge, { create: async () => {}, guard: (_snapshot, write) => write(), });
   const handler = server.handlers.get("projectionlab_update_plan_event");
 
   for (const input of [

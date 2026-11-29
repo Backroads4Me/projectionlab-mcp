@@ -35,6 +35,7 @@ function snapshotStore() {
   const created = [];
   return {
     created,
+    guard: (_snapshot, write) => write(),
     async create(operation, sections, data) {
       const snapshot = {
         id: `snap-${created.length + 1}`,

@@ -1005,8 +1005,11 @@ function changeText(event: PlanObj): string {
   const change = event.yearlyChange as PlanObj | undefined;
   if (!change || typeof change !== "object") return "not set";
   if (event.frequency === "once" && event.amountType !== "grow$") return "n/a (one time)";
-  const amount = typeof change.amount === "number" ? change.amount : 0;
-  const percent = formatValue(amount, "percentage points");
+  // An amount the plan does not store is unknown, not zero.
+  const percent =
+    typeof change.amount === "number"
+      ? formatValue(change.amount, "percentage points")
+      : "percent not set";
   let text: string;
   switch (change.type) {
     case "none":
@@ -1031,7 +1034,11 @@ function changeText(event: PlanObj): string {
     }
     default:
       text =
-        typeof change.type === "string" ? `${words(change.type)} ${percent} per year` : "not set";
+        typeof change.type === "string"
+          ? typeof change.amount === "number"
+            ? `${words(change.type)} ${percent} per year`
+            : `${words(change.type)}, percent not set`
+          : "not set";
   }
   if (change.limitEnabled === true && typeof change.limit === "number") {
     text += `, maximum ${amountText(change.limit, change.limitType, "dollars")}`;

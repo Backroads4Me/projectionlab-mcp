@@ -364,7 +364,7 @@ export function registerAddPlanEventTool(
           `Adding a "${type}" event to "${section}" of plan "${plan.name}"`,
         );
 
-        const written = await bridge.restorePlansIfUnchanged(plans, updatedPlans);
+        const written = await snapshots.guard(snapshot, () => bridge.restorePlansIfUnchanged(plans, updatedPlans));
 
         // Verify every leaf of the new event on a fresh read, matched by id.
         const verifyData = await bridge.exportData({ fresh: true });

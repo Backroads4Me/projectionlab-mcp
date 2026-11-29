@@ -73,6 +73,7 @@ function v5Bridge(state = v5Export()) {
 function snapshotStore(held) {
   let count = 0;
   return {
+    guard: (_snapshot, write) => write(),
     async create() {
       count += 1;
       return { id: `snap-${count}` };

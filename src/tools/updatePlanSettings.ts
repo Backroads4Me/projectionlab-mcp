@@ -151,7 +151,7 @@ export function registerUpdatePlanSettingsTool(
           "updatePlanSettings",
           `Patching ${Object.keys(changes).length} setting(s) in "${section}" of plan "${plan.name}"`,
         );
-        const written = await bridge.restorePlansIfUnchanged(plans, updatedPlans);
+        const written = await snapshots.guard(snapshot, () => bridge.restorePlansIfUnchanged(plans, updatedPlans));
 
         const verifyData = await bridge.exportData({ fresh: true });
         const verifiedPlan = (

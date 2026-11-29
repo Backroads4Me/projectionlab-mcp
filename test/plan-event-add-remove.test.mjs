@@ -73,6 +73,7 @@ function setup({ editAccess = "enabled", dropWrites = false } = {}) {
     },
   };
   const snapshots = {
+    guard: (_snapshot, write) => write(),
     async create(operation) {
       actions.push(`snapshot:${operation}`);
       return { id: "snap-1" };

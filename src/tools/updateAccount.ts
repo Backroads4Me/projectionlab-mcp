@@ -323,7 +323,7 @@ export function registerUpdateAccountTool(
           "updateAccount",
           `Patching ${Object.keys(result.changes).length} field(s) on Current Finances account "${accountId}"`,
         );
-        const written = await bridge.updateAccount(entry.writeId, patch, force || undefined);
+        const written = await snapshots.guard(snapshot, () => bridge.updateAccount(entry.writeId, patch, force || undefined));
 
         // A fresh read that no longer holds the account is a failed
         // verification, not one that could not run: with no account to look

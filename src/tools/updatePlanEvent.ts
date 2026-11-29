@@ -388,7 +388,7 @@ export function registerUpdatePlanEventTool(
           `Patching event "${eventLabel(event)}" in "${section}" of plan "${plan.name}" (${Object.keys(changes).length} fields)`,
         );
 
-        const written = await bridge.restorePlansIfUnchanged(plans, updatedPlans);
+        const written = await snapshots.guard(snapshot, () => bridge.restorePlansIfUnchanged(plans, updatedPlans));
 
         // Verify the patched fields on a fresh read. A plan or event the read
         // no longer carries fails verification: with no event to look in, the

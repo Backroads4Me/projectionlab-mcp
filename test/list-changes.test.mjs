@@ -294,10 +294,11 @@ test("a record without a time or sections cannot break the list", async () => {
     body.changes.map((change) => change.snapshotId),
     [kept.id],
   );
-  assert.equal(body.session.changesOutsideWindow, 1);
+  // Neither file is a readable snapshot, so neither is counted in a window.
+  assert.equal(body.session.changesOutsideWindow, 0);
 });
 
-test("a record with a mistyped operation or sections is counted, not listed", async () => {
+test("a record with a mistyped operation or sections is not listed", async () => {
   resetDir();
   const snapshots = new SnapshotManager();
   const now = new Date().toISOString();
@@ -315,7 +316,8 @@ test("a record with a mistyped operation or sections is counted, not listed", as
 
   assert.notEqual(result.isError, true);
   assert.deepEqual(body.changes.map((change) => change.snapshotId), [kept.id]);
-  assert.equal(body.session.changesOutsideWindow, 2);
+  assert.equal(body.session.changesOutsideWindow, 0);
+  assert.deepEqual((await snapshots.list()).map((saved) => saved.id), [kept.id]);
 });
 
 test("plan item additions and removals are named in words", async () => {

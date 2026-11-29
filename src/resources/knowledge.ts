@@ -86,8 +86,9 @@ an input balance sheet, not an outcome. Mutation before/after values verify that
 the requested input changed; they do not measure its financial impact. Read
 both outcomes from ProjectionLab after a change: projectionlab_get_projection
 (passing the write's \`projection\` as \`afterProjection\`) for ending net
-worth, and projectionlab_get_chance_of_success for a run the user has started or
-asked you to start with projectionlab_run_chance_of_success.
+worth, and projectionlab_get_chance_of_success (passing the write's
+\`chanceOfSuccessRunRevision\` as \`afterRunRevision\`) for a run the user has
+started or asked you to start with projectionlab_run_chance_of_success.
 
 ## Account tax vocabulary
 

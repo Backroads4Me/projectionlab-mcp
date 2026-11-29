@@ -198,6 +198,18 @@ test("appState reads a compare store with no comparison state as Compare off", a
   assert.equal((await call("appState")).result.comparing, true);
 });
 
+test("appState refuses comparison state it cannot parse", async () => {
+  install({ overrides: { compare: { isComparing: false, isWhatIf: false, compare: "on" } } });
+  const { error } = await call("appState");
+  assert.equal(error.code, "APP_RESULTS_UNAVAILABLE");
+});
+
+test("getProjection refuses a Compare reference with unreadable rows", async () => {
+  install({ overrides: { compare: { isComparing: true, isWhatIf: false, compare: { active: true, type: "plan", referenceName: "Copy", simulationRun: { data: [{ calendarYear: "x" }] } } } } });
+  const { error } = await call("getProjection");
+  assert.equal(error.code, "APP_RESULTS_UNAVAILABLE");
+});
+
 test("getProjection without a run answers RUN_UNAVAILABLE", async () => {
   page.stores.get("plan").simulationRun = null;
   assert.equal((await call("getProjection")).error.code, "RUN_UNAVAILABLE");

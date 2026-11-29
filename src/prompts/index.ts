@@ -19,6 +19,11 @@ Use these tools in order of preference (smallest first):
 7. projectionlab_get_plan - full single plan (large)
 8. projectionlab_export_data - all data (very large, avoid unless needed)
 
+For outcomes, read what ProjectionLab computed: projectionlab_get_projection
+for the yearly projection and projectionlab_get_chance_of_success for a
+completed run. projectionlab_run_chance_of_success starts a run only when the
+user asks for one.
+
 For writes, use projectionlab_update_plan_settings for assumptions and strategy
 values, projectionlab_update_plan_event for one plan event, and
 projectionlab_update_account for one Current Finances item. Prefer these
@@ -112,7 +117,7 @@ Analyze the plan named "${planName}". Follow this structure:
 4. **Risk Assessment**: Assumptions review, sequence of returns risk, longevity risk, cash cushion adequacy
 5. **Withdrawal Strategy**: Drawdown order, SWR sustainability, early withdrawal penalties, RMD planning
 6. **Estate & Legacy**: Projected ending net worth, estate tax exposure, step-up basis
-7. **Chance of Success**: Review configuration and use a completed UI simulation result when available
+7. **Chance of Success**: Review configuration and read a completed run with projectionlab_get_chance_of_success; start one with projectionlab_run_chance_of_success only when the user asks
 
 Summarize with: Strengths, Risks (quantified), and Recommendations (ranked by impact with comparison tables).
 
@@ -153,7 +158,7 @@ Compare plans "${plan1}" and "${plan2}". Build side-by-side tables for:
 4. **Expenses**: Total by phase, healthcare approach, discretionary spending
 5. **Account Strategies**: Roth conversion schedules, withdrawal rules, drawdown order
 6. **Tax Strategy**: Filing status, withholding, IRMAA, capital gains
-7. **Outcome Comparison**: Projected ending net worth and completed Chance of Success result; otherwise state that the UI run is required
+7. **Outcome Comparison**: Projected ending net worth from projectionlab_get_projection and a completed Chance of Success result from projectionlab_get_chance_of_success; without a completed run, say so and offer projectionlab_run_chance_of_success
 8. **Monte Carlo**: Simulation parameters
 
 Conclude with: Key Differences, Risk Comparison, Recommendation, and any Hybrid Suggestions.

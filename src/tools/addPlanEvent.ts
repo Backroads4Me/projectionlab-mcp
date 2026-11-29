@@ -157,7 +157,7 @@ function assertAllowedPaths(pathChanges: Record<string, unknown>): void {
       throw new ProjectionLabError(
         "INVALID_INPUT",
         `Set "${root}" with the ${root} input, not pathChanges`,
-        `Pass ${root} as { year }, { milestone } or { keyword }`,
+        `Pass ${root} as { year }, { milestone } or { keyword }; for another timing, such as an age, add the item and then set ${root}.type and ${root}.value with projectionlab_update_plan_event`,
       );
     }
     if (root === "name" || root === "amount") {

@@ -78,8 +78,11 @@ export async function appResultsRequest(request) {
 
   function compareState(store) {
     const compare = store("compare");
-    // No comparison state yet means Compare is off; only a missing store is unreadable.
-    const inner = isObject(compare.compare) ? compare.compare : {};
+    // No comparison state yet means Compare is off; a present one this reader
+    // cannot parse is unreadable, like a missing store.
+    const raw = compare.compare;
+    if (raw !== null && raw !== undefined && !isObject(raw)) throw unavailable("compare state");
+    const inner = isObject(raw) ? raw : {};
     return {
       comparing: compare.isComparing === true || inner.active === true,
       whatIf: compare.isWhatIf === true,
@@ -255,12 +258,8 @@ export async function appResultsRequest(request) {
 
   // A reference run not computed yet reads as no years, as when it is absent.
   function referenceYears(run, options) {
-    try {
-      return yearTable(run, options);
-    } catch (error) {
-      if (error?.code === "APP_RESULTS_UNAVAILABLE") return null;
-      throw error;
-    }
+    if (!isObject(run) || !Array.isArray(run.data) || run.data.length === 0) return null;
+    return yearTable(run, options);
   }
 
   function chanceOfSuccess(store, router, options) {

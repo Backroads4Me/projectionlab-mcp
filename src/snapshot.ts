@@ -163,6 +163,19 @@ export class SnapshotManager {
       try {
         const raw = await readFile(join(this.dir, file), "utf-8");
         const snap = JSON.parse(raw) as Snapshot;
+        // A hand-edited or truncated file can mistype any field; only a
+        // record of the declared types is listed, so no tool repeats it.
+        if (
+          typeof snap?.id !== "string" ||
+          typeof snap.timestamp !== "string" ||
+          typeof snap.operation !== "string" ||
+          !Array.isArray(snap.sections) ||
+          !snap.sections.every((s) => typeof s === "string") ||
+          (snap.layout !== undefined && typeof snap.layout !== "string")
+        ) {
+          log.warn("snapshot", `Skipped snapshot file with unreadable metadata: ${file}`);
+          continue;
+        }
         snapshots.push({
           id: snap.id,
           timestamp: snap.timestamp,

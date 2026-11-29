@@ -296,3 +296,15 @@ test("a record without a time or sections cannot break the list", async () => {
   );
   assert.equal(body.session.changesOutsideWindow, 1);
 });
+
+test("plan item additions and removals are named in words", async () => {
+  const { changeSummary } = await import("../dist/changeSummary.js");
+  assert.equal(
+    changeSummary({ operation: "addPlanEvent", sections: ["plans"] }),
+    "A plan item addition; the backup holds Plans.",
+  );
+  assert.equal(
+    changeSummary({ operation: "removePlanEvent", sections: ["plans"] }),
+    "A plan item removal; the backup holds Plans.",
+  );
+});

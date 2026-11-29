@@ -386,6 +386,8 @@ export function restoreSettingsSummary(input: {
 const OPERATION_WORDS: Record<string, string> = {
   updateAccount: "a Current Finances account change",
   updatePlanEvent: "a plan item change",
+  addPlanEvent: "a plan item addition",
+  removePlanEvent: "a plan item removal",
   updatePlanSection: "a plan section change",
   updatePlanSettings: "a plan settings change",
   clonePlan: "a plan copy",

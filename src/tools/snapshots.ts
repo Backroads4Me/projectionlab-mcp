@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { toJson } from "../json.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Bridge } from "../bridge.js";
+import { type Bridge, type WriteContext, writeContextFields } from "../bridge.js";
 import { resolveSnapshot, type SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
 import { ProjectionLabError, errorResult } from "../errors.js";
@@ -223,6 +223,7 @@ export function registerSnapshotTools(
 
         // Apply the rollback
         const restoredSections: string[] = [];
+        let written: WriteContext | void = undefined;
         // Plans go first: their conflict check compares against the read
         // above, and a refusal then leaves every section untouched.
         const ordered = [...snapshot.sections].sort(
@@ -234,16 +235,16 @@ export function registerSnapshotTools(
 
           switch (section) {
             case "currentFinances":
-              await bridge.restoreCurrentFinances(sectionData);
+              written = await bridge.restoreCurrentFinances(sectionData);
               break;
             case "plans":
-              await bridge.restorePlansIfUnchanged(
+              written = await bridge.restorePlansIfUnchanged(
                 currentPlans,
                 sectionData as unknown[],
               );
               break;
             case "settings":
-              await bridge.restoreSettings(sectionData);
+              written = await bridge.restoreSettings(sectionData);
               break;
             default:
               continue;
@@ -278,6 +279,7 @@ export function registerSnapshotTools(
                   // true means the write was accepted; `verified` says
                   // whether the re-read matched.
                   success: true,
+                  ...writeContextFields(written),
                   verified,
                   restoredSections,
                   ...(verified ? {} : { unverifiedSections }),

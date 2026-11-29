@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Bridge } from "../bridge.js";
+import { type Bridge, writeContextFields } from "../bridge.js";
 import type { SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
 import {
@@ -323,7 +323,7 @@ export function registerUpdateAccountTool(
           "updateAccount",
           `Patching ${Object.keys(result.changes).length} field(s) on Current Finances account "${accountId}"`,
         );
-        await bridge.updateAccount(entry.writeId, patch, force || undefined);
+        const written = await bridge.updateAccount(entry.writeId, patch, force || undefined);
 
         // A fresh read that no longer holds the account is a failed
         // verification, not one that could not run: with no account to look
@@ -354,6 +354,7 @@ export function registerUpdateAccountTool(
               type: "text",
               text: toJson({
                 success: true,
+                ...writeContextFields(written),
                 accountId,
                 accountName: entry.account.name,
                 ...entry.location,

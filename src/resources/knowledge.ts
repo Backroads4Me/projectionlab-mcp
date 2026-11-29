@@ -73,8 +73,10 @@ When evaluating plan elements or answering user questions, anchor claims with ta
 - **documents.accountHistory**:
   - End-of-year balances, tax cost basis, and asset values tracked by account ID and calendar year
     under \`documents.accountHistory.<accountId>.<year>\`. Replaces the separate progress section.
-- Simulation math and Chance of Success trials run only in the ProjectionLab UI.
-  This server reads the plan and financial definitions; it does not compute projections.
+- Simulation math and Chance of Success trials run only in the ProjectionLab app.
+  This server never computes them: it reads the results ProjectionLab computed for
+  the plan open in the app (projectionlab_get_projection,
+  projectionlab_get_chance_of_success).
 
 ## Plan-change outcome metrics
 
@@ -143,7 +145,7 @@ slightly differently.
   year can raise premiums two years later. If the user is already on Medicare
   when the plan starts, ProjectionLab estimates that lookback income in the
   first two plan years, and the actual rule applies from year 3
-  (https://projectionlab.com/help/modeling-irmaa-surcharges).
+  (https://projectionlab.com/help/medicare-premium-change).
 - **NIIT (net investment income tax)**: a surtax on investment income (gains,
   dividends, interest, rent) once MAGI is above an income threshold. It raises
   the cost of a year that mixes a conversion with investment income.
@@ -178,16 +180,16 @@ uses for it. The summaries are ours, not ProjectionLab's wording. Glossary of
 financial terms: https://projectionlab.com/financial-terms
 
 - **Withdrawal Strategy mode** [withdrawalStrategy]
-  https://projectionlab.com/help/withdrawal-strategy-mode - a comparison mode
+  https://projectionlab.com/help/textbook-withdrawals - a comparison mode
   for classic rules (initial percentage, variable percentage withdrawal,
   Guyton-Klinger) that starts at a chosen year or milestone. While it is on,
   its rule replaces most other plan events, so most plans leave it off.
 - **Flows, the cash flow priorities** [priorities]
-  https://projectionlab.com/help/cash-flow-priorities - Flows (the
+  https://projectionlab.com/help/plan-your-savings-with-flows - Flows (the
   \`priorities\` section in the data) send income to savings goals,
   contributions, extra debt payments and transfers, earliest-added first.
 - **Mandatory goals ("Always Fund")** [priorities]
-  https://projectionlab.com/help/mandatory-goals - an Always Fund flow is paid
+  https://projectionlab.com/help/plan-your-savings-with-flows - an Always Fund flow is paid
   ahead of the other flows, selling from other accounts when income falls short.
 - **Milestones** [milestones]
   https://projectionlab.com/help/manage-milestones - lifecycle markers
@@ -195,7 +197,7 @@ financial terms: https://projectionlab.com/financial-terms
   anchor their start and end to them. Retirement and Life Expectancy cannot be
   deleted.
 - **Drawdown order** [variables; the chart is app only]
-  https://projectionlab.com/help/drawdown-order-visualization - the order
+  https://projectionlab.com/help/withdrawal-order - the order
   accounts are liquidated in to cover a yearly shortfall. The graph and its red
   early-withdrawal penalty line are a UI view of that order.
 - **Roth conversions** [accounts; the optimizer is app only]
@@ -204,18 +206,18 @@ financial terms: https://projectionlab.com/financial-terms
   writes the chosen schedule into the plan's accounts. This server can read and
   edit such a schedule; it cannot run the search.
 - **Bond allocation and location** [accounts, variables]
-  https://projectionlab.com/help/bond-allocation-and-overrides - the bond
+  https://projectionlab.com/help/dividends-and-bonds - the bond
   percentage is set plan-wide and can be overridden per account, and the other
   accounts adjust to keep the plan-wide target, with a warning when it cannot
   balance. Bond location chooses which accounts hold bonds first.
 - **Custom growth and dividend rates** [accounts]
-  https://projectionlab.com/help/growth-dividend-settings-chance-of-success - an
+  https://projectionlab.com/help/set-account-growth-dividends-and-fees - an
   account's custom growth or dividend rate covers its stock portion; the bond
   portion follows the plan's bond settings unless the account's bond allocation
   is overridden to 0%. In Chance of Success such a rate is either held fixed or
   sampled like the rest of the simulation.
 - **IRMAA surcharges** [variables; the optimizer is app only]
-  https://projectionlab.com/help/modeling-irmaa-surcharges - tiered Medicare
+  https://projectionlab.com/help/medicare-premium-change - tiered Medicare
   Part B and Part D surcharges set by MAGI two years earlier, where crossing a
   tier by any amount costs the whole surcharge. When the user is already on
   Medicare at plan start, ProjectionLab estimates the lookback income for the
@@ -226,7 +228,7 @@ financial terms: https://projectionlab.com/financial-terms
   or randomized market data. All other tabs follow the Plan tab, not the trial
   outcomes.
 - **Simulation engine** [app only]
-  https://projectionlab.com/help/simulation-engine - the app simulates a full
+  https://projectionlab.com/help/how-each-year-is-estimated - the app simulates a full
   year at a time (income, withholding, expenses, debt, dividends, prior-year
   taxes, RMDs) and turns a surplus into savings and a shortfall into
   withdrawals.

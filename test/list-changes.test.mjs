@@ -94,6 +94,10 @@ test("lists the changes made since this server process started", async () => {
   const account = await snapshots.create("updateAccount", ["currentFinances"], {
     currentFinances: { accounts: [{ id: "a1", name: "Brokerage", balance: 1 }] },
   });
+  // A later millisecond, so the order checked below is by time. Within one
+  // millisecond the tool orders by id, which is random here.
+  const afterAccount = Date.parse(account.timestamp);
+  while (Date.now() <= afterAccount) await new Promise((r) => setTimeout(r, 1));
   const event = await snapshots.create("updatePlanEvent", ["plans"], {
     plans: [{ id: "p1", name: "Retire at 55" }],
   });

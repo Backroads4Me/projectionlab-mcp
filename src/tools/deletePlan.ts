@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Bridge } from "../bridge.js";
+import { type Bridge, writeContextFields } from "../bridge.js";
 import type { SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
 import { selectPlanForDeletion, verifyPlanDeletion, withoutPlan } from "../deletePlan.js";
@@ -98,7 +98,7 @@ export function registerDeletePlanTool(
           plans,
         });
         log.info("deletePlan", `Deleting plan "${String(target.name)}"`);
-        await bridge.restorePlansIfUnchanged(plans, withoutPlan(plans, String(target.id)));
+        const written = await bridge.restorePlansIfUnchanged(plans, withoutPlan(plans, String(target.id)));
 
         const verifyData = await bridge.exportData({ fresh: true });
         const after = exportSections(verifyData).plans;
@@ -111,6 +111,7 @@ export function registerDeletePlanTool(
               type: "text",
               text: toJson({
                 success: true,
+                ...writeContextFields(written),
                 ...preview,
                 summary,
                 verified,

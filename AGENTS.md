@@ -46,6 +46,12 @@ checks on Node 20 for every pull request and push to `main`.
 - `src/bridge.ts`: the `Bridge` interface all consumers type against.
 - `src/extensionBridge.ts`: WebSocket relay to the browser executor.
 - `src/bootstrap.ts`: generates the Tier-0 console snippet.
+- `src/appResultsPage.js`: the page function behind the app methods
+  (results reads, screen opening, pressing Run), shared by the extension and
+  the snippet. Plain JavaScript (`allowJs`) so the extension's background
+  script and its node tests import it directly; keep it self-contained,
+  since both executors copy only the function.
+- `src/appBusy.ts`: the `APP_BUSY` error for writes during Compare and What If.
 - `src/types/wire.ts`: the wire protocol contract (server ⇄ executor).
 - `src/instructions.ts`: server instructions sent at initialize, and the
   loader for the agent guide.
@@ -89,7 +95,8 @@ checks on Node 20 for every pull request and push to `main`.
 - `src/snapshot.ts`: pre-write snapshots + retention.
 - `src/secureFs.ts`: owner-only directory and file writes.
 - `src/tools/*`: one file per tool or closely related group (`restore.ts`,
-  `snapshots.ts`); each exports a `register…Tool(s)(server, …)`.
+  `snapshots.ts`, `projection.ts` for the three results tools); each exports
+  a `register…Tool(s)(server, …)`.
 - `src/resources/*`: MCP resources (`app-map`, `data-model`, `guide`, `knowledge`, `plan-data`, `summary`).
 - `src/prompts/index.ts`: analysis prompt templates.
 - `skills/projectionlab/SKILL.md`: the agent guide for *users* of the server,
@@ -141,6 +148,12 @@ checks on Node 20 for every pull request and push to `main`.
   report `allowEdits: true`. The bootstrap snippet has no switch and only
   reads. `READ_METHODS` in `src/types/wire.ts` and `extension/src/wire.js`
   must list the same methods; any method missing from them counts as a write.
+- Writes are refused with `APP_BUSY` while ProjectionLab is in Compare or
+  What If mode: `requireEditsEnabled` checks before the dry run, and each
+  bridge write reads `appState` again in the same chain entry, just before
+  the write. The check fails open when the page's stores cannot be read.
+- The results tools read only what ProjectionLab computed and never compute
+  a figure themselves.
 - Only one browser executor connects at a time; competing connections are
   answered with `BUSY` and stand by without disrupting the active session.
 - **Never** print, log, or persist `PL_API_KEY`. Anything written to disk

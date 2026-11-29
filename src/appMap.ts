@@ -568,7 +568,8 @@ export function renderAppMapMarkdown(): string {
     "",
     "Data names the plan sections (projectionlab_get_plan_section) or export areas the " +
       "screen edits. Screens without data show results the app computes; this server " +
-      "cannot read them.",
+      "reads only the projection (projectionlab_get_projection) and Chance of Success " +
+      "(projectionlab_get_chance_of_success) results.",
     "",
   ];
   for (const area of AREA_ORDER) {

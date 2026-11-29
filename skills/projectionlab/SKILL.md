@@ -263,7 +263,9 @@ narrowest read that answers the question.
 
 Resources: `projectionlab://knowledge` (data model, FIRE and decumulation
 concepts, retirement tax concepts without yearly figures, an analysis
-checklist, and an index of ProjectionLab help articles),
+checklist, and an index of ProjectionLab help articles grouped by the plan
+section each one writes to; when the user asks how to do something in
+ProjectionLab, answer from that index and link the page it lists),
 `projectionlab://data-model` (field meanings, units, and allowed values for
 `listPaths` writes, version-stamped), `projectionlab://summary` and
 `projectionlab://plan-data` (full export).

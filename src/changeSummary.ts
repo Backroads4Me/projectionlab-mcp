@@ -201,6 +201,52 @@ export function planEventChangeSummary(input: {
   return render(`${what}:`, lines, BACKUP);
 }
 
+/** A new plan event: its type, then the values it is added with. */
+export function planEventAddSummary(input: {
+  planName: unknown;
+  section: string;
+  eventName: unknown;
+  typeTitle: string;
+  /** Path-addressed values shown as "Label: value". */
+  fields: Record<string, unknown>;
+  timing: {
+    start: unknown;
+    end: unknown;
+    milestones: ReadonlyMap<string, string>;
+  };
+}): string {
+  const lines = [`Type: ${input.typeTitle}`];
+  for (const [path, value] of Object.entries(input.fields)) {
+    const field = matchDataModelField(input.section, path);
+    const label = field?.uiLabel ?? pathWords(path);
+    lines.push(
+      isPlainObject(value)
+        ? `${label}: set`
+        : `${label}: ${valueText(value, path, field?.units, field?.allowedValues)}`,
+    );
+  }
+  for (const [field, label] of TIMING_FIELDS) {
+    const text = timingText(input.timing[field as "start" | "end"], input.timing.milestones);
+    if (text !== undefined) lines.push(`${label}: ${text}`);
+  }
+  return render(
+    `Plan ${quoted(input.planName)}, add ${sectionTitle(input.section).toLowerCase()} item ${quoted(input.eventName)}:`,
+    lines,
+    BACKUP,
+  );
+}
+
+export function planEventRemoveSummary(input: {
+  planName: unknown;
+  section: string;
+  eventName: string;
+}): string {
+  return [
+    `Plan ${quoted(input.planName)}: remove ${sectionTitle(input.section).toLowerCase()} item ${quoted(input.eventName)}.`,
+    BACKUP,
+  ].join("\n");
+}
+
 export function planSettingsChangeSummary(input: {
   planName: unknown;
   section: string;

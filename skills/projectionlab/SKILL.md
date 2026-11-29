@@ -120,6 +120,9 @@ start, offer workflows like these:
 - **Explain the plan**: `projectionlab_get_settings_report` for one plan or two
   side by side; `projectionlab_diff` for exact differences between plans or
   against a snapshot.
+- **Review by an advisor**: `projectionlab_get_plan_report` writes one plan's
+  inputs and settings as a document the user can give a financial advisor,
+  who builds an independent plan from it and compares the result.
 - **Scenarios**: `projectionlab_clone_plan`, then change the copy (retire
   earlier, lower returns, add a home purchase) so the user compares results in
   ProjectionLab.
@@ -151,6 +154,7 @@ narrowest read that answers the question.
 | One section of a plan, one event, or one path in it | `projectionlab_get_plan_section` |
 | Assumptions, Chance of Success, withdrawal strategy | `projectionlab_get_plan_settings` |
 | A readable report of a plan's settings, or two plans' settings side by side | `projectionlab_get_settings_report` |
+| One plan's inputs and settings as a document to share with an advisor | `projectionlab_get_plan_report` |
 | Current Finances, or one account's editable paths | `projectionlab_get_current_finances` |
 | Everything (rarely needed) | `projectionlab_export_data` |
 | Snapshots already saved (id, time, operation, sections) | `projectionlab_list_snapshots` |
@@ -182,6 +186,21 @@ narrowest read that answers the question.
   returned. Use it when the user asks to see, review or compare settings; use
   `projectionlab_get_plan_settings` for the paths a write needs, and
   `projectionlab_diff` with `planA` and `planB` for events and accounts.
+- `projectionlab_get_plan_report` returns "Retirement Plan Data and
+  Assumptions" for one plan: the household and life expectancies, Current
+  Finances (shared by every plan), each milestone with its date, income,
+  expenses, flows, how the plan treats each account and asset, and the plan
+  settings in effect. Only settings in effect are listed, and a start or
+  end at a milestone shows the date it falls on. It holds no projections or
+  Chance of Success, so a reviewer builds their own result from the same
+  inputs. Names follow the on-screen labels and secret-named fields are
+  redacted. It also saves a print-ready HTML copy, owner-only, under
+  `~/.projectionlab-mcp/reports/` and gives its path and a `file://` link.
+  The folder is hidden in Finder and File Explorer, so give the user the
+  link with one plain step: click it, or paste it into the browser's address
+  bar, then use the page's "Print or save as PDF" button. Show the report as
+  returned; it holds the user's private figures, so never send it outside
+  the conversation yourself.
 - `projectionlab_get_current_finances` with an exact `accountId` and
   `listPaths: true` lists that account's editable paths. Real-estate assets
   (`type: "real-estate"` in `assets`) carry a `realEstate` block:

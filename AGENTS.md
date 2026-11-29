@@ -64,6 +64,11 @@ checks on Node 20 for every pull request and push to `main`.
   returns in its dry run and confirmed result, built from redacted values.
 - `src/settingsReport.ts`: the markdown plan settings report, one plan or two
   side by side, behind `get_settings_report`.
+- `src/planReport.ts`: the "Retirement Plan Data and Assumptions" document
+  for an advisor's review, one plan's inputs and settings, behind
+  `get_plan_report`.
+- `src/printHtml.ts`: the print-ready HTML page made from a markdown report,
+  saved owner-only by `get_plan_report`.
 - `src/settingsReportLayout.ts`: the report's topics, tiers, descriptive row
   names and "in effect" conditions, in reading order.
 - `src/planVersion.ts`: plan version tokens and the `PLAN_CONFLICT` checks.

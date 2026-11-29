@@ -307,3 +307,10 @@ test("the renderer works on a ProjectionLab 4 plan", () => {
   assert.doesNotMatch(text, /### Chance of Success/);
   assert.doesNotMatch(text, /—/);
 });
+
+test("words splits a capital run and keeps capitals", async () => {
+  const { words } = await import("../dist/settingsReport.js");
+  assert.equal(words("partAPremium"), "Part A premium");
+  assert.equal(words("rothIRA"), "Roth IRA");
+  assert.equal(words("living-expenses"), "Living expenses");
+});

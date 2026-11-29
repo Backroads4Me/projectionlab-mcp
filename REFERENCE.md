@@ -105,6 +105,7 @@ The server starts without `PL_API_KEY` so it can tell the agent what is missing;
 | `projectionlab_get_plan_section` | Retrieve a plan section; supports event/path filters and typed field-path listing | No |
 | `projectionlab_get_plan_settings` | List discrete plan settings as path-addressable values | No |
 | `projectionlab_get_settings_report` | Render one plan's settings, or two plans' side by side with a Differs column, as a readable markdown report | No |
+| `projectionlab_get_plan_report` | Render one plan's inputs and settings as "Retirement Plan Data and Assumptions", a markdown document to share with a financial advisor for an independent review, and save a print-ready HTML copy under `~/.projectionlab-mcp/reports/`; holds no projections | No |
 | `projectionlab_get_current_finances` | Get Current Finances or list typed paths for one account | No |
 | `projectionlab_update_account` | Patch one Current Finances account by top-level fields or nested dot paths | Yes |
 | `projectionlab_update_plan_event` | Patch one event by top-level fields or nested dot paths | Yes |

@@ -25,6 +25,24 @@ export interface SettingsReportOptions {
   section?: PlanSettingSection;
   /** Two-plan reports only: leave out the rows whose values match. */
   differencesOnly?: boolean;
+  /**
+   * For a document that includes this report: leave out the title, the
+   * count and the introduction, and nest every heading one level deeper.
+   */
+  embedded?: boolean;
+  /**
+   * List only the settings in effect in these topics, by title, in report
+   * order: no settings left unused by the plan's choices and no stored paths
+   * without a name.
+   */
+  topics?: readonly string[];
+  /**
+   * The calendar year of plan year 1. Points on the plan timeline, such as
+   * the bond allocation, then read as calendar years instead of plan years.
+   */
+  firstPlanYear?: number;
+  /** Stored paths of rows to leave out. */
+  omit?: readonly string[];
 }
 
 /** One plan's settings, read once for every row. */
@@ -88,9 +106,14 @@ export function renderSettingsReport(
   for (const topic of REPORT_TOPICS) {
     if (!sections.includes(topic.section)) continue;
     const rows = topic.rows
-      .map((row) => buildRow(topic, row, views))
+      .map((row) =>
+        options.omit?.includes(row.path)
+          ? undefined
+          : buildRow(topic, row, views, options.firstPlanYear),
+      )
       .filter((row): row is Row => row !== undefined);
     if (rows.length === 0) continue;
+    if (options.topics && !options.topics.includes(topic.title)) continue;
     const topicConditions = topic.appliesWhen ?? [];
     blocks.push({
       title: topic.title,
@@ -144,6 +167,7 @@ export function renderSettingsReport(
       "unused are listed near the end, with the choice that would use them.",
     "",
   );
+  const bodyStart = lines.length;
 
   for (const tier of Object.keys(TIER_TITLES) as ReportTier[]) {
     const tierBlocks = blocks
@@ -158,7 +182,7 @@ export function renderSettingsReport(
   }
 
   const unused = orderUnused(
-    blocks
+    (options.topics ? [] : blocks)
       .map((block) => ({ ...block, rows: block.rows.filter((row) => row.notInEffect && keep(row)) }))
       .filter((block) => block.rows.length > 0),
   );
@@ -177,7 +201,7 @@ export function renderSettingsReport(
     }
   }
 
-  const otherShown = other.filter(keep);
+  const otherShown = options.topics ? [] : other.filter(keep);
   if (otherShown.length > 0) {
     lines.push(
       "## Other stored settings",
@@ -192,7 +216,10 @@ export function renderSettingsReport(
   if (compare && options.differencesOnly && differing === 0) {
     lines.push("The two plans' settings match.", "");
   }
-  return lines.join("\n").trimEnd() + "\n";
+  const shown = options.embedded
+    ? lines.slice(bodyStart).map((line) => (line.startsWith("#") ? `#${line}` : line))
+    : lines;
+  return shown.join("\n").trimEnd() + "\n";
 }
 
 function planView(plan: PlanObj): PlanView {
@@ -231,9 +258,10 @@ function buildRow(
   topic: ReportTopic,
   row: TopicRow,
   views: readonly PlanView[],
+  firstPlanYear: number | undefined,
 ): Row | undefined {
   const field = matchDataModelField(topic.section, row.path);
-  const cells = views.map((view) => readCell(topic.section, row, view, field));
+  const cells = views.map((view) => readCell(topic.section, row, view, field, firstPlanYear));
   if (!cells.some((cell) => cell.present)) return undefined;
 
   const label = field?.uiLabel;
@@ -274,6 +302,7 @@ function readCell(
   row: TopicRow,
   view: PlanView,
   field: DataModelField | undefined,
+  firstPlanYear: number | undefined,
 ): Cell {
   const leaves = view.leaves[section];
   const kind = row.kind ?? "value";
@@ -281,7 +310,7 @@ function readCell(
     const cell = valueCell(leaves, row.path, field?.units, field?.allowedValues);
     if (cell.present) {
       const value = cell.raw[0];
-      if (kind === "points") cell.text = formatPoints(value, "%");
+      if (kind === "points") cell.text = formatPoints(value, "%", firstPlanYear);
       if (kind === "order" && Array.isArray(value)) {
         const names = valueNamesFor(row.path);
         cell.text = value.map((item) => names?.[String(item)] ?? String(item)).join(" → ");
@@ -393,8 +422,13 @@ export function choiceText(
 export function words(code: string): string {
   const text = code
     .replace(/([a-z])([A-Z])/g, "$1 $2")
+    // A capital run before a capitalized word is its own word: partAPremium.
+    .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
     .replace(/-/g, " ")
-    .toLowerCase();
+    .split(" ")
+    // A word in capitals (A, IRA, HSA) keeps them.
+    .map((word) => (/^[A-Z]+$/.test(word) ? word : word.toLowerCase()))
+    .join(" ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -540,14 +574,23 @@ function formatBound(enabled: unknown, amount: unknown, type: unknown): string {
 }
 
 /** Points such as { x, y } as "x: y" pairs, y with a suffix. */
-function formatPoints(value: unknown, suffix: string): string {
+/**
+ * Points as "x: y" pairs. With `firstPlanYear`, x is a plan year (1 is the
+ * current plan year, per the data model note on bondSettings.allocation) and
+ * reads as its calendar year.
+ */
+function formatPoints(value: unknown, suffix: string, firstPlanYear?: number): string {
   if (!Array.isArray(value)) return formatValue(value);
   if (value.length === 0) return "(empty list)";
   return value
     .map((point) => {
       if (point && typeof point === "object" && !Array.isArray(point)) {
         const { x, y } = point as Record<string, unknown>;
-        if (x !== undefined && y !== undefined) return `${String(x)}: ${String(y)}${suffix}`;
+        if (x !== undefined && y !== undefined) {
+          const year =
+            firstPlanYear !== undefined && typeof x === "number" ? firstPlanYear + x - 1 : x;
+          return `${String(year)}: ${String(y)}${suffix}`;
+        }
       }
       return JSON.stringify(point);
     })
@@ -586,6 +629,6 @@ function isScalar(value: unknown): boolean {
 }
 
 /** A markdown table cell: pipes escaped, line breaks flattened. */
-function cell(text: string): string {
+export function cell(text: string): string {
   return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 }

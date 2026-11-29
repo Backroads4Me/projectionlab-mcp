@@ -21,6 +21,7 @@ import { registerGetPlanTool } from "./tools/getPlan.js";
 import { registerGetPlanSectionTool } from "./tools/getPlanSection.js";
 import { registerGetPlanSettingsTool } from "./tools/getPlanSettings.js";
 import { registerSettingsReportTool } from "./tools/settingsReport.js";
+import { registerPlanReportTool } from "./tools/planReport.js";
 import { registerGetCurrentFinancesTool } from "./tools/getCurrentFinances.js";
 import { registerDiffTool } from "./tools/diff.js";
 import { registerUpdateAccountTool } from "./tools/updateAccount.js";
@@ -73,6 +74,7 @@ async function main() {
   registerGetPlanSectionTool(server, bridge);
   registerGetPlanSettingsTool(server, bridge);
   registerSettingsReportTool(server, bridge);
+  registerPlanReportTool(server, bridge);
   registerGetCurrentFinancesTool(server, bridge);
   // Compares snapshots against each other or against the live export, so it
   // needs the snapshot manager but never writes to it.

@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Bridge } from "../bridge.js";
 import { errorResult } from "../errors.js";
 import { renderPlanReport } from "../planReport.js";
-import { planNotFoundError, requirePlans, resolvePlan } from "../plans.js";
+import { planDisplayName, planNotFoundError, requirePlans, resolvePlan } from "../plans.js";
 import { savePrintCopy } from "../reportCopy.js";
 
 export function registerPlanReportTool(server: McpServer, bridge: Bridge) {
@@ -50,11 +50,8 @@ export function registerPlanReportTool(server: McpServer, bridge: Bridge) {
         const plan = resolvePlan(plans, planIdentifier);
         if (!plan) throw planNotFoundError(plans, planIdentifier);
         const markdown = renderPlanReport(data, plan);
-        const note = await savePrintCopy(
-          markdown,
-          `Plan Inputs and Assumptions: ${String(plan.name ?? "")}`,
-          String(plan.name ?? plan.id ?? "plan"),
-        );
+        const name = planDisplayName(plan);
+        const note = await savePrintCopy(markdown, `Plan Inputs and Assumptions: ${name}`, name);
         return {
           content: [
             { type: "text", text: markdown },

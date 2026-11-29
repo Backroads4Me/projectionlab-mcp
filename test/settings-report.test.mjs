@@ -321,12 +321,15 @@ test("words splits a capital run and keeps capitals", async () => {
 test("the tool saves a print-ready owner-only HTML copy and gives its path and link", async () => {
   const result = await runTool({ planIdentifier: "Main Plan", comparePlanIdentifier: "Retire Early" });
   assert.equal(result.isError, undefined);
+  assert.equal(result.content.length, 2);
   const note = result.content[1].text;
   const path = /Print-ready copy: (\S+\.html)/.exec(note)?.[1];
   assert.ok(path, note);
   assert.ok(path.startsWith(join(process.env.HOME, ".projectionlab-mcp", "reports")));
   assert.match(path, /settings-main-plan-vs-retire-early-\d{4}-\d{2}-\d{2}\.html$/);
-  assert.equal(fileURLToPath(/Link: (file:\/\/\S+)/.exec(note)[1]), path);
+  const link = /Link: (file:\/\/\S+)/.exec(note)?.[1];
+  assert.ok(link, note);
+  assert.equal(fileURLToPath(link), path);
   assert.equal(statSync(path).mode & 0o777, 0o600);
   const html = readFileSync(path, "utf8");
   assert.match(html, /<title>Plan settings: Main Plan vs Retire Early<\/title>/);

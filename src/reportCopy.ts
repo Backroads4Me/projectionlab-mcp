@@ -30,13 +30,23 @@ export function reportFileName(name: string, now = new Date()): string {
  * Saves a markdown report as a print-ready HTML page, owner-only, under
  * reportDir(), and returns the note a report tool gives with it: the path,
  * a file:// link, how to print it, and how long it is kept. Copies older
- * than REPORT_RETENTION_DAYS are pruned in the background.
+ * than REPORT_RETENTION_DAYS are pruned in the background. When the copy
+ * cannot be written, the note says so instead, and the report it goes with
+ * is still returned.
  */
 export async function savePrintCopy(markdown: string, title: string, name: string): Promise<string> {
   const dir = reportDir();
-  await secureMkdir(dir);
   const htmlPath = join(dir, reportFileName(name));
-  await secureWriteFile(htmlPath, printableHtml(markdown, title));
+  try {
+    await secureMkdir(dir);
+    await secureWriteFile(htmlPath, printableHtml(markdown, title));
+  } catch (err) {
+    log.warn("reportCopy", `Could not save the print-ready copy: ${err}`);
+    return (
+      `The print-ready copy could not be saved under ${dir}; the report above is ` +
+      "complete. Copy it from here to keep it."
+    );
+  }
   pruneOlderThan(dir, ".html", REPORT_RETENTION_DAYS, "reportCopy").catch((err) =>
     log.warn("reportCopy", `Prune failed: ${err}`),
   );

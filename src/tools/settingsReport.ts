@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Bridge } from "../bridge.js";
 import { ProjectionLabError, errorResult } from "../errors.js";
 import { PLAN_SETTING_SECTIONS } from "../planSettings.js";
-import { planNotFoundError, requirePlans, resolvePlan } from "../plans.js";
+import { planDisplayName, planNotFoundError, requirePlans, resolvePlan } from "../plans.js";
 import { savePrintCopy } from "../reportCopy.js";
 import { renderSettingsReport } from "../settingsReport.js";
 
@@ -85,7 +85,7 @@ export function registerSettingsReportTool(server: McpServer, bridge: Bridge) {
           section,
           differencesOnly,
         });
-        const names = selected.map((plan) => String(plan.name ?? plan.id ?? "plan"));
+        const names = selected.map((plan) => planDisplayName(plan));
         const note = await savePrintCopy(
           report,
           `Plan settings: ${names.join(" vs ")}`,

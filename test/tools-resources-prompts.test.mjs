@@ -589,7 +589,8 @@ test("the plan report prompt calls the report tool with the plan name", async ()
   registerPrompts(server, fakeBridge({ plans: [] }));
   const planName = 'My "Early" Plan';
   const { messages } = await server.prompts.get("plan-report").handler({ planName });
-  const [, json] = /projectionlab_get_plan_report (\{.*\})/.exec(messages[0].content.text);
-  assert.deepEqual(JSON.parse(json), { planIdentifier: planName });
+  const match = /projectionlab_get_plan_report (\{.*\})/.exec(messages[0].content.text);
+  assert.ok(match, "the plan-report prompt must call projectionlab_get_plan_report");
+  assert.deepEqual(JSON.parse(match[1]), { planIdentifier: planName });
   assert.match(messages[0].content.text, /file:\/\/ link/);
 });

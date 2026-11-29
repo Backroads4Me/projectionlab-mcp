@@ -5,7 +5,7 @@ import {
   listPlanSettings,
   type PlanSettingSection,
 } from "./planSettings.js";
-import { getEvents, milestoneNames, startLabel, type PlanObj } from "./plans.js";
+import { getEvents, milestoneNames, planDisplayName, startLabel, type PlanObj } from "./plans.js";
 import { redactSecrets } from "./redact.js";
 import {
   REPORT_TOPICS,
@@ -33,7 +33,7 @@ export interface SettingsReportOptions {
   /**
    * List only the settings in effect in these topics, by title, in report
    * order: no settings left unused by the plan's choices and no stored paths
-   * without a name.
+   * without a name. An empty list filters nothing.
    */
   topics?: readonly string[];
   /**
@@ -41,7 +41,7 @@ export interface SettingsReportOptions {
    * the bond allocation, then read as calendar years instead of plan years.
    */
   firstPlanYear?: number;
-  /** Stored paths of rows to leave out. */
+  /** Stored paths of settings to leave out, from topic rows and "Other stored settings". */
   omit?: readonly string[];
 }
 
@@ -101,19 +101,26 @@ export function renderSettingsReport(
   const compare = plans.length === 2;
   const views = plans.map((plan) => planView(plan));
   const sections = options.section ? [options.section] : PLAN_SETTING_SECTIONS;
+  const topics = options.topics?.length ? options.topics : undefined;
+  const omit = options.omit ?? [];
+  // An omitted path is claimed up front, so it shows neither in its topic
+  // row nor under "Other stored settings".
+  for (const view of views) {
+    for (const section of sections) {
+      for (const path of omit) view.leaves[section].delete(path);
+    }
+  }
 
   const blocks: TopicBlock[] = [];
   for (const topic of REPORT_TOPICS) {
     if (!sections.includes(topic.section)) continue;
+    if (topics && !topics.includes(topic.title)) continue;
     const rows = topic.rows
       .map((row) =>
-        options.omit?.includes(row.path)
-          ? undefined
-          : buildRow(topic, row, views, options.firstPlanYear),
+        omit.includes(row.path) ? undefined : buildRow(topic, row, views, options.firstPlanYear),
       )
       .filter((row): row is Row => row !== undefined);
     if (rows.length === 0) continue;
-    if (options.topics && !options.topics.includes(topic.title)) continue;
     const topicConditions = topic.appliesWhen ?? [];
     blocks.push({
       title: topic.title,
@@ -182,7 +189,7 @@ export function renderSettingsReport(
   }
 
   const unused = orderUnused(
-    (options.topics ? [] : blocks)
+    (topics ? [] : blocks)
       .map((block) => ({ ...block, rows: block.rows.filter((row) => row.notInEffect && keep(row)) }))
       .filter((block) => block.rows.length > 0),
   );
@@ -201,7 +208,7 @@ export function renderSettingsReport(
     }
   }
 
-  const otherShown = options.topics ? [] : other.filter(keep);
+  const otherShown = topics ? [] : other.filter(keep);
   if (otherShown.length > 0) {
     lines.push(
       "## Other stored settings",
@@ -243,10 +250,7 @@ function planView(plan: PlanObj): PlanView {
     }
   }
   return {
-    name:
-      typeof plan.name === "string" && plan.name.length > 0
-        ? plan.name
-        : String(plan.id ?? "Unnamed plan"),
+    name: planDisplayName(plan),
     sections,
     leaves,
     milestones: milestoneNames(plan),
@@ -573,7 +577,15 @@ function formatBound(enabled: unknown, amount: unknown, type: unknown): string {
   return basis ? `${dollars(amount)} in ${basis}` : trim(amount);
 }
 
-/** Points such as { x, y } as "x: y" pairs, y with a suffix. */
+/**
+ * A point's x on the plan timeline as its calendar year: plan year 1 is
+ * `firstPlanYear`, per the data model note on bondSettings.allocation. Any
+ * other x, or no `firstPlanYear`, is returned unchanged.
+ */
+export function calendarYear(x: unknown, firstPlanYear: number | undefined): unknown {
+  return firstPlanYear !== undefined && typeof x === "number" ? firstPlanYear + x - 1 : x;
+}
+
 /**
  * Points as "x: y" pairs. With `firstPlanYear`, x is a plan year (1 is the
  * current plan year, per the data model note on bondSettings.allocation) and
@@ -587,9 +599,7 @@ function formatPoints(value: unknown, suffix: string, firstPlanYear?: number): s
       if (point && typeof point === "object" && !Array.isArray(point)) {
         const { x, y } = point as Record<string, unknown>;
         if (x !== undefined && y !== undefined) {
-          const year =
-            firstPlanYear !== undefined && typeof x === "number" ? firstPlanYear + x - 1 : x;
-          return `${String(year)}: ${String(y)}${suffix}`;
+          return `${String(calendarYear(x, firstPlanYear))}: ${String(y)}${suffix}`;
         }
       }
       return JSON.stringify(point);

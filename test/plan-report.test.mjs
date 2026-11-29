@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { existsSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,8 @@ process.env.PL_SNAPSHOT_DIR = join(
   "snapshots",
 );
 process.env.LOG_LEVEL = "error";
+// Dates read in local time; UTC keeps the fixture's timestamps on their day.
+process.env.TZ = "UTC";
 // The tool saves its print-ready copy under the home directory.
 process.env.HOME = mkdtempSync(join(tmpdir(), "plmcp-plan-report-home-"));
 
@@ -425,4 +427,77 @@ test("saving a copy prunes report copies older than 30 days", async () => {
   assert.ok(!existsSync(expired), "an expired copy is pruned");
   assert.ok(existsSync(recent), "a copy inside retention stays");
   assert.ok(existsSync(other), "other files are left alone");
+});
+
+test("a birth month outside 1 to 12 dates an age milestone by its year alone", async () => {
+  const data = exportForReport();
+  data.documents.currentFinances.household.people.me.birthMonth = 0;
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  assert.match(section(text, "Milestones"), /\| Life Expectancy \| 2075 \| Alex at age 95 \|/);
+});
+
+test("an asset's yearly change that stores only its type reads as words", async () => {
+  const data = exportForReport();
+  data.documents.plans[0].assets.events.push({
+    id: "plan_main_ev_car", kind: "real-asset", type: "car", name: "Car",
+    value: 20_000, valueType: "today$", start: { type: "year", value: "2030-01-01" },
+    yearlyChange: { type: "depreciate" },
+  });
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  assert.match(section(text, "Assets"), /\| \*Yearly change\* \| Depreciate 0% per year \|/);
+  assert.doesNotMatch(text, /\{"type"/);
+});
+
+test("an export without Current Finances still renders", () => {
+  const data = exportForReport();
+  delete data.documents.currentFinances;
+  const text = renderPlanReport(data, data.documents.plans[0]);
+  assert.match(text, /## Current Finances/);
+});
+
+test("a grown amount says how it grows", async () => {
+  const data = exportForReport();
+  Object.assign(data.documents.plans[0].expenses.events[0], { amountType: "grow$" });
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  assert.match(section(text, "Expenses"), /\$15,000, grown by its Change Over Time setting/);
+  assert.doesNotMatch(text, /\(grow\$\)/);
+});
+
+test("an unnamed plan's copy is titled and named by its id", async () => {
+  const data = exportForReport();
+  data.documents.plans[0].name = "";
+  const result = await runTool({ planIdentifier: data.documents.plans[0].id }, data);
+  const path = /Print-ready copy: (\S+\.html)/.exec(result.content[1].text)?.[1];
+  assert.ok(path, result.content[1].text);
+  assert.match(path, new RegExp(`${data.documents.plans[0].id.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-\\d{4}`));
+  assert.match(readFileSync(path, "utf8"), new RegExp(`<title>Plan Inputs and Assumptions: ${data.documents.plans[0].id}</title>`));
+});
+
+test("a print copy that cannot be saved still returns the report", async (t) => {
+  if (process.platform === "win32") return t.skip("POSIX modes only");
+  const home = process.env.HOME;
+  process.env.HOME = mkdtempSync(join(tmpdir(), "plmcp-plan-report-readonly-"));
+  mkdirSync(join(process.env.HOME, ".projectionlab-mcp"));
+  chmodSync(join(process.env.HOME, ".projectionlab-mcp"), 0o500);
+  try {
+    const result = await runTool({ planIdentifier: "Main Plan" });
+    assert.equal(result.isError, undefined);
+    assert.match(result.content[0].text, /^# Plan Inputs and Assumptions/);
+    assert.match(result.content[1].text, /could not be saved/);
+  } finally {
+    chmodSync(join(process.env.HOME, ".projectionlab-mcp"), 0o700);
+    process.env.HOME = home;
+  }
+});
+
+test("an omitted setting is left out of Other stored settings too", () => {
+  const plan = exportForReport().documents.plans[0];
+  plan.variables.drawdownBlendingStrategy = { enabled: true };
+  const text = renderSettingsReport([plan], { omit: ["drawdownBlendingStrategy.enabled"] });
+  assert.doesNotMatch(text, /drawdownBlendingStrategy|Withdrawal shielding and blending/);
+});
+
+test("an empty topic list filters nothing", () => {
+  const plan = exportForReport().documents.plans[0];
+  assert.equal(renderSettingsReport([plan], { topics: [] }), renderSettingsReport([plan]));
 });

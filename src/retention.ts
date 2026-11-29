@@ -4,8 +4,9 @@ import { log } from "./logger.js";
 
 /**
  * Deletes the files in `dir` ending in `extension` whose last modification is
- * older than `days`. Files with other extensions, and files it cannot read,
- * are left alone. `scope` names the caller in log lines.
+ * older than `days`. Files with other extensions are left alone, and a file
+ * it cannot read or delete is skipped with a warning. `scope` names the
+ * caller in log lines.
  */
 export async function pruneOlderThan(
   dir: string,
@@ -25,8 +26,9 @@ export async function pruneOlderThan(
         await unlink(filePath);
         log.info(scope, `Pruned expired file ${file}`);
       }
-    } catch {
-      // Skip unreadable files.
+    } catch (err) {
+      // A file that cannot be read or deleted is skipped and logged by name.
+      log.warn(scope, `Could not prune ${file}: ${err}`);
     }
   }
 }

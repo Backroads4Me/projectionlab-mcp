@@ -7,12 +7,14 @@ import {
   eventLabel,
   getEvents,
   milestoneNames,
+  planDisplayName,
   startLabel,
   type PlanObj,
 } from "./plans.js";
 import { buildRealAssetBlock } from "./realEstate.js";
 import { redactSecrets } from "./redact.js";
 import {
+  calendarYear,
   cell,
   choiceText,
   formatValue,
@@ -119,7 +121,7 @@ const WITHDRAW_NAMES: Record<string, string> = {
  */
 export function renderPlanReport(data: unknown, plan: PlanObj): string {
   const sections = exportSections(data);
-  const finances = redactSecrets(sections.currentFinances, { byName: true }) as PlanObj;
+  const finances = (redactSecrets(sections.currentFinances, { byName: true }) ?? {}) as PlanObj;
   const safePlan = redactSecrets(plan, { byName: true }) as PlanObj;
   const summary = buildSummary(data as never);
   const entries = listV5Accounts(finances);
@@ -151,10 +153,7 @@ export function renderPlanReport(data: unknown, plan: PlanObj): string {
     planRates: planRates(safePlan),
   };
 
-  const name =
-    typeof safePlan.name === "string" && safePlan.name !== ""
-      ? safePlan.name
-      : String(safePlan.id ?? "Unnamed plan");
+  const name = planDisplayName(safePlan);
   const lines: string[] = ["# Plan Inputs and Assumptions", ""];
   lines.push(`**Plan:** ${name}  `);
   const read = dateText(readAt);
@@ -603,7 +602,11 @@ function detailRows(
     const ownBasis =
       typeof obj.type === "string" && AMOUNT_BASES.has(obj.type) ? obj.type : undefined;
     let text: string | undefined;
-    if (isTiming(value)) {
+    // A yearly change that stores only its type, such as { type: "none" },
+    // has the shape of a timing reference, so it is read first.
+    if (key === "yearlyChange" && value && typeof value === "object" && !Array.isArray(value)) {
+      text = changeText(obj);
+    } else if (isTiming(value)) {
       text = timingText(value, ctx);
     } else if (isCurve(value) && key === "allocation") {
       // A bond allocation is on the plan timeline: x is the plan year and y
@@ -612,12 +615,8 @@ function detailRows(
     } else if (isCurve(value)) {
       text = pointsText((value as PlanObj).data as unknown[], (value as PlanObj).type);
     } else if (value && typeof value === "object" && !Array.isArray(value)) {
-      if (key === "yearlyChange") {
-        text = changeText(obj);
-      } else {
-        rows.push(...detailRows(scope, value as PlanObj, ctx, skip, path, root));
-        continue;
-      }
+      rows.push(...detailRows(scope, value as PlanObj, ctx, skip, path, root));
+      continue;
     } else if (Array.isArray(value) && value.every(isPoint) && value.length > 0) {
       text = pointsText(value, key === "data" ? ownBasis : undefined);
     } else if (key === "withdraw" && String(value) in WITHDRAW_NAMES) {
@@ -760,8 +759,7 @@ function pointsText(points: readonly unknown[], type: unknown, firstPlanYear?: n
           : dollars
             ? formatValue(y, "dollars")
             : amountText(y, type, undefined);
-      const year = firstPlanYear !== undefined && typeof x === "number" ? firstPlanYear + x - 1 : x;
-      return `${String(year)}: ${value}`;
+      return `${String(calendarYear(x, firstPlanYear))}: ${value}`;
     })
     .join(", ");
   if (!dollars) return text;
@@ -836,10 +834,10 @@ function parseWhen(value: unknown, withMonth: boolean): When | undefined {
   return withMonth && month >= 1 && month <= 12 ? { year, month } : { year };
 }
 
+/** A year, with the month's short name before it when the month is 1 to 12. */
 function whenText(when: When): string {
-  return when.month === undefined
-    ? String(when.year)
-    : `${MONTHS[when.month - 1].slice(0, 3)} ${when.year}`;
+  const month = when.month === undefined ? undefined : MONTHS[when.month - 1];
+  return month === undefined ? String(when.year) : `${month.slice(0, 3)} ${when.year}`;
 }
 
 function criteriaOf(milestone: PlanObj): unknown[] {
@@ -980,7 +978,7 @@ function amountText(value: unknown, basis: unknown, units: string | undefined): 
     case "today$":
       return `${formatValue(value, "dollars")} in today's dollars`;
     case "grow$":
-      return `${formatValue(value, "dollars")} (grow$)`;
+      return `${formatValue(value, "dollars")}, grown by its Change Over Time setting`;
     default:
       return formatValue(value, units);
   }

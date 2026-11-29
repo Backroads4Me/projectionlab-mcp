@@ -61,7 +61,8 @@ checks on Node 20 for every pull request and push to `main`.
 - `src/summary.ts`: the Current Finances summary shared by `get_summary` and
   `projectionlab://summary`.
 - `src/changeSummary.ts`: the plain-language `summary` every write tool
-  returns in its dry run and confirmed result, built from redacted values.
+  returns in its dry run and confirmed result, built from redacted values, and
+  the wording `projectionlab_list_changes` gives each recorded change.
 - `src/settingsReport.ts`: the markdown plan settings report, one plan or two
   side by side, behind `get_settings_report`.
 - `src/planReport.ts`: the "Plan Inputs and Assumptions" document, one

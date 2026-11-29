@@ -39,8 +39,8 @@ const SELECTOR_HELP =
 const ISO_TIME_WITH_OFFSET =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})$/i;
 
-/** The instant a beforeTime names, or NaN when it is not a usable one. */
-function parseBeforeTime(value: string): number {
+/** The instant a beforeTime or a since names, or NaN when it is not a usable one. */
+export function parseBeforeTime(value: string): number {
   const parts = ISO_TIME_WITH_OFFSET.exec(value);
   if (!parts) return NaN;
 

@@ -370,7 +370,7 @@ test("the tool saves a print-ready owner-only HTML copy and gives its path", asy
   const match = /Print-ready copy: (\S+\.html)/.exec(note);
   assert.ok(match, note);
   assert.ok(match[1].startsWith(join(process.env.HOME, ".projectionlab-mcp", "reports")));
-  assert.match(match[1], /main-plan-\d{4}-\d{2}-\d{2}\.html$/);
+  assert.match(match[1], /main-plan-\d{4}-\d{2}-\d{2}-\d{6}\.html$/);
   assert.equal(statSync(match[1]).mode & 0o777, 0o600);
   const html = readFileSync(match[1], "utf8");
   assert.match(html, /<h1>Plan Inputs and Assumptions<\/h1>/);
@@ -444,7 +444,7 @@ test("an asset's yearly change that stores only its type reads as words", async 
     yearlyChange: { type: "depreciate" },
   });
   const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
-  assert.match(section(text, "Assets"), /\| \*Yearly change\* \| Depreciate 0% per year \|/);
+  assert.match(section(text, "Assets"), /\| \*Yearly change\* \| Depreciate, percent not set \|/);
   assert.doesNotMatch(text, /\{"type"/);
 });
 
@@ -461,6 +461,14 @@ test("a grown amount says how it grows", async () => {
   const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
   assert.match(section(text, "Expenses"), /\$15,000, grown by its Change Over Time setting/);
   assert.doesNotMatch(text, /\(grow\$\)/);
+});
+
+test("a Change Over Time percent the plan does not store is not shown as 0%", async () => {
+  const data = exportForReport();
+  delete data.documents.plans[0].income.events[0].yearlyChange.amount;
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  assert.match(section(text, "Income"), /Inflation \+ percent not set/);
+  assert.doesNotMatch(section(text, "Income"), /Inflation \+ 0%/);
 });
 
 test("an unnamed plan's copy is titled and named by its id", async () => {

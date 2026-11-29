@@ -26,6 +26,7 @@ Everything the assistant does, you could do by hand in ProjectionLab. What it ad
 - **Audit your plan.** It looks for stale balances, expenses that end too early or never end, inconsistent growth or inflation settings, and benefit start ages that look unintended.
 - **Explain your plan.** It produces a readable report of a plan's settings, ordered by topic, or two plans side by side, and tells you exactly which values differ between plans or since a backup.
 - **Find your way around.** It tells you which ProjectionLab screen and control holds a setting, including where ProjectionLab 5 moved things.
+- **Export your plan's inputs.** It writes a document of one plan's inputs and assumptions, from your household and Current Finances to milestones, cash flows and the settings in effect, to keep or share, for example with an advisor. A print-ready copy opens in your browser to print or save as PDF.
 - **Build scenarios fast.** "Copy my plan and retire two years earlier," "lower returns by 2 points," "add a home purchase in 2030." It builds the copies and reads ProjectionLab's results for each one you open.
 - **Make bulk edits.** Raise every expense by a percentage, rename or tidy items, or apply the same change across several plans.
 - **Think through tax strategy.** Talk through Roth conversions, tax brackets, and Medicare IRMAA thresholds against your own ages and income, then set up plan copies for ProjectionLab's Optimizer and projections to judge.

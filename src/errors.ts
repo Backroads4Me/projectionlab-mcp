@@ -17,6 +17,12 @@ export type ErrorCode =
   | "EXECUTOR_OUTDATED"
   | "CONTRACT_CHANGED"
   | "LAYOUT_MISMATCH"
+  | "APP_BUSY"
+  | "APP_RESULTS_UNAVAILABLE"
+  | "PROJECTION_TIMEOUT"
+  | "PLAN_NOT_ACTIVE"
+  | "RUN_IN_PROGRESS"
+  | "RUN_UNAVAILABLE"
   | "UNKNOWN";
 
 export interface PlError {

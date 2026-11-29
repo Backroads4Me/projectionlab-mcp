@@ -50,7 +50,10 @@ local server.
 The extension does not read your browsing history, does not access any site
 other than `https://app.projectionlab.com` and, only if you allow it on the
 options page, `https://ea.projectionlab.com`, and does not read the content of
-ProjectionLab pages beyond the Plugin API results the local server asks for.
+ProjectionLab pages beyond what the local server asks for: Plugin API results,
+and the projection and Chance of Success results ProjectionLab has computed for
+the plan open in the tab. To have those results computed, it can open the plan
+overview or Chance of Success screen and press Run there, as you would.
 
 ## Where your data goes after the local server
 
@@ -70,8 +73,8 @@ The server also stores, on your computer only:
 - the shared token (`~/.projectionlab-mcp/ws-token`).
 
 ProjectionLab itself handles your account and data under its own privacy
-policy. The Plugin API calls the extension makes run in ProjectionLab's page,
-under your own session.
+policy. The Plugin API calls and results reads the extension makes run in
+ProjectionLab's page, under your own session.
 
 ## Retention and deletion
 

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Bridge } from "../bridge.js";
+import { type Bridge, writeContextFields } from "../bridge.js";
 import type { SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
 import {
@@ -316,7 +316,7 @@ export function registerUpdatePlanSectionTool(
           `Updating "${section}" of plan "${plan.name}" (${diff.currentCount} → ${diff.newCount} items)`,
         );
 
-        await bridge.restorePlansIfUnchanged(plans, updatedPlans);
+        const written = await bridge.restorePlansIfUnchanged(plans, updatedPlans);
 
         // Verify by re-reading; match by plan id since order may change.
         // Compares submitted content (not just counts) so a rejected,
@@ -337,6 +337,7 @@ export function registerUpdatePlanSectionTool(
               type: "text",
               text: toJson({
                 success: true,
+                ...writeContextFields(written),
                 planName: plan.name,
                 section,
                 diff: renderedDiff,

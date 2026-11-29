@@ -1,6 +1,7 @@
 import browser from "webextension-polyfill";
 import { executePageRequest } from "./page-main.js";
-import { buildHelloFrame, buildSettingsFrame, connectionStatusForClose, doubledDelay, EARLY_ACCESS_URL_PATTERN, editRefusal, isForcedConnectChange, isStandbyClose, makeResponseFrame, NEW_TAB_LOAD_TIMEOUT_MS, reconnectBlockedForClose, retryDelayForClose, shouldAttemptReconnect, STANDBY_RETRY_MS, statusMessageForClose, tabPatternsFor, waitForTabLoad } from "./wire.js";
+import { appResultsRequest } from "../../src/appResultsPage.js";
+import { APP_METHODS, buildHelloFrame, buildSettingsFrame, connectionStatusForClose, doubledDelay, EARLY_ACCESS_URL_PATTERN, editRefusal, isForcedConnectChange, isStandbyClose, makeResponseFrame, NEW_TAB_LOAD_TIMEOUT_MS, reconnectBlockedForClose, retryDelayForClose, shouldAttemptReconnect, STANDBY_RETRY_MS, statusMessageForClose, tabPatternsFor, waitForTabLoad } from "./wire.js";
 
 const DEFAULT_PORT = 8788;
 const PROTOCOL_VERSION = 1;
@@ -192,7 +193,7 @@ async function executeInTab(request) {
     const injection = await browser.scripting.executeScript({
       target: { tabId: tab.id },
       world: "MAIN",
-      func: executePageRequest,
+      func: APP_METHODS.includes(request.method) ? appResultsRequest : executePageRequest,
       args: [request],
     });
     if (!injection.length || !injection[0].result) throw codedError("NO_TAB", "ProjectionLab tab returned no result.");

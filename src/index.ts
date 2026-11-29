@@ -33,6 +33,7 @@ import { registerUpdatePlanSettingsTool } from "./tools/updatePlanSettings.js";
 import { registerRestoreTools } from "./tools/restore.js";
 import { registerSnapshotTools } from "./tools/snapshots.js";
 import { registerFindInAppTool } from "./tools/findInApp.js";
+import { registerProjectionTools } from "./tools/projection.js";
 
 // Resources
 import { registerPlanDataResource } from "./resources/planData.js";
@@ -83,6 +84,9 @@ async function main() {
   registerDiffTool(server, bridge, snapshots);
   // Answers from the built-in app map; needs no browser.
   registerFindInAppTool(server);
+  // Read ProjectionLab's own results from the user's tab and start its runs;
+  // they change no plan data, so they sit outside the edits switch.
+  registerProjectionTools(server, bridge);
 
   // Register write tools
   registerUpdateAccountTool(server, bridge, snapshots);

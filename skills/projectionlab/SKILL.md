@@ -1,6 +1,6 @@
 ---
 name: projectionlab
-description: Reads and edits a user's ProjectionLab retirement and financial plan through the projectionlab MCP server - plans, Current Finances, assumptions, Chance of Success (Monte Carlo) and withdrawal-strategy settings - with previewed, snapshotted, reversible changes. Use when the user asks about their ProjectionLab plan, retirement readiness, FIRE or decumulation, Roth conversions, comparing scenarios, or changing plan values, or when projectionlab tools fail to connect and the user needs setup help.
+description: Reads and edits a user's ProjectionLab retirement and financial plan through the projectionlab MCP server - plans, Current Finances, assumptions, Chance of Success (Monte Carlo) and withdrawal-strategy settings, and ProjectionLab's own projection and Chance of Success results - with previewed, snapshotted, reversible changes. Use when the user asks about their ProjectionLab plan, retirement readiness, FIRE or decumulation, Roth conversions, comparing scenarios, or changing plan values, or when projectionlab tools fail to connect and the user needs setup help.
 license: MIT
 compatibility: Requires the projectionlab MCP server (npx -y projectionlab-mcp, Node.js 20+) and a ProjectionLab tab open in Chrome or Firefox 140+ (both tested; Edge and Brave use the same builds and are unverified), connected through the MCP Bridge for ProjectionLab extension or the bootstrap snippet.
 ---
@@ -125,8 +125,12 @@ start, offer workflows like these:
   share, such as with a financial advisor who builds an independent plan
   from it.
 - **Scenarios**: `projectionlab_clone_plan`, then change the copy (retire
-  earlier, lower returns, add a home purchase) so the user compares results in
-  ProjectionLab.
+  earlier, lower returns, add a home purchase) and compare ProjectionLab's
+  results for the copy and the original (see "Reading ProjectionLab's
+  results").
+- **Read the results**: `projectionlab_get_projection` and
+  `projectionlab_get_chance_of_success` report what ProjectionLab computed for
+  the plan open in the app.
 - **Bulk edits**: the same change across many items or plans, each previewed
   before it is confirmed.
 - **Tax strategy**: the `optimize-tax` prompt for Roth conversions, brackets
@@ -135,8 +139,8 @@ start, offer workflows like these:
 - **History and undo**: `projectionlab_list_snapshots` and
   `projectionlab_rollback`.
 
-Say plainly that projections and Chance of Success run only in ProjectionLab,
-so the user checks results there.
+Say plainly that ProjectionLab computes every result: the server reads
+ProjectionLab's figures and never calculates its own.
 
 ## Reading the plan
 
@@ -157,6 +161,8 @@ narrowest read that answers the question.
 | A readable report of a plan's settings, or two plans' settings side by side | `projectionlab_get_settings_report` |
 | One plan's inputs and assumptions as a document to keep, print, or share | `projectionlab_get_plan_report` |
 | Current Finances, or one account's editable paths | `projectionlab_get_current_finances` |
+| ProjectionLab's projection of the open plan (outcome, net worth by year, milestones) | `projectionlab_get_projection` |
+| ProjectionLab's latest Chance of Success run | `projectionlab_get_chance_of_success` |
 | Where something is in the ProjectionLab app | `projectionlab_find_in_app` |
 | Everything (rarely needed) | `projectionlab_export_data` |
 | Snapshots already saved (id, time, operation, sections) | `projectionlab_list_snapshots` |
@@ -286,18 +292,66 @@ About You is Household in the profile menu, Unsecured Debts are Debts in Net
 Worth, and Priorities are Flows. Translate a user's older name to the current
 one. The sidebar's Settings group holds the plan's settings; Settings in the
 profile menu holds the account's. A path tagged `[bundle]` comes from the
-app's build and was not followed in the app, so say so. Cash Flow, Tax
-Analytics and Reports show results the app computes, which this server cannot
-read.
+app's build and was not followed in the app, so say so. Apart from the
+projection and Chance of Success results, the results the app computes (Cash
+Flow, Tax Analytics, Reports, the Optimizer) are not readable here.
+
+### Reading ProjectionLab's results
+
+ProjectionLab computes every projection and Chance of Success figure; the
+server never calculates one. Three tools work in the user's ProjectionLab
+tab. None needs "Enable agent plan edits", because none changes the plan.
+
+- `projectionlab_get_projection` reads the open plan's projection: its
+  outcome, net worth at retirement and at the end of the plan, a yearly table
+  (net worth, liquid net worth, income, spending, taxes, shortfall, and any
+  `fields` asked for) and milestone years, sorted by year. `milestones` holds
+  the plan's milestones and the events ProjectionLab marks as key, such as
+  running out of money; `allEvents: true` adds the start and end of every
+  income, expense and asset event. When the user is on another screen
+  it opens the plan overview and leaves them there. It waits until
+  ProjectionLab has finished computing.
+- `projectionlab_run_chance_of_success` presses Run (or Re-run) on the Chance
+  of Success screen, as the user would, and returns once the run has started,
+  leaving the user on that screen. A new run replaces the previous results, so
+  start one only when the user asks.
+- `projectionlab_get_chance_of_success` reads the latest run without starting
+  one: progress while it runs (call again while `running: true`), then the
+  chance of success, the outcome counts, percentile bands for each chart
+  metric, the milestone table and the run's settings.
+
+Using them:
+
+- Only the plan open in ProjectionLab has results. A `planId` for another
+  plan is refused with `PLAN_NOT_ACTIVE`; the user switches plans in the app.
+- Figures are in the units the user's charts show: `dollars` is `today` or
+  `future`.
+- After a confirmed write, pass its `projection` to
+  `projectionlab_get_projection` as `afterProjection`, and its
+  `chanceOfSuccessRunRevision` to `projectionlab_get_chance_of_success` as
+  `afterRunRevision`, so the results reflect the change. A Chance of Success
+  run older than the change comes back `stale: true`; offer a new run.
+- `gated: true` means the account does not have all of ProjectionLab's
+  features; no figures are returned, and the user reads what their account
+  shows in the app.
+- `APP_BUSY` means a dialog is open in ProjectionLab, or, for a write,
+  Compare or What If mode is on. Writes are refused while either mode is on.
+  Ask the user to finish, then try again.
+- `EXECUTOR_OUTDATED` means the extension is older than these tools; ask the
+  user to update it.
+- Attribute every figure to ProjectionLab ("ProjectionLab projects...",
+  "ProjectionLab puts the chance of success at..."), and relay each result's
+  `summary` as written. Results describe the plan as entered; present them as
+  information, not a recommendation. To explore a change, offer to test it in
+  a copy (`projectionlab_clone_plan`): once the user opens the copy in
+  ProjectionLab, read its results and compare them with the original's.
 
 ### What the server cannot tell you
 
-The server reads plan inputs; it does not run projections. Projected ending
-net worth and Chance of Success are computed only in the ProjectionLab UI.
-`projectionlab_get_summary` reports today's balances, not outcomes, and a
-write's before/after values confirm that an input changed, not what the change
-did to the plan. To judge a change's impact, ask the user to recalculate the
-plan and run Chance of Success in ProjectionLab, and compare those results.
+The server reads only the results ProjectionLab has computed for the plan
+open in the app. `projectionlab_get_summary` reports today's balances, not
+outcomes, and a write's before/after values confirm that an input changed,
+not what the change did to the plan; read the results again to see that.
 
 ### The data is a backup export, not the app's logic
 
@@ -577,7 +631,7 @@ Change progress:
 - [ ] 3. Get the user's approval for this specific change
 - [ ] 4. Re-run the same call with confirm: true
 - [ ] 5. Re-read the field to verify it landed
-- [ ] 6. Ask the user to recalculate in ProjectionLab if impact matters
+- [ ] 6. If impact matters, read ProjectionLab's results again, passing the write's revisions
 ```
 
 - **Every write tool is a dry run unless `confirm: true` is passed.** Pass it

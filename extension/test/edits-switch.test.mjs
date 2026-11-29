@@ -16,7 +16,7 @@ test("every write is refused while Enable agent plan edits is off", () => {
 });
 
 test("reads run whether the switch is on or off", () => {
-  assert.deepEqual([...READ_METHODS].sort(), ["apiVersion", "describeApi", "exportData", "getAccounts", "validateApiKey", "waitForApi"]);
+  assert.deepEqual([...READ_METHODS].sort(), ["apiVersion", "appState", "describeApi", "exportData", "getAccounts", "getMonteCarlo", "getProjection", "openScreen", "startMonteCarlo", "validateApiKey", "waitForApi"]);
   for (const method of READ_METHODS) {
     assert.equal(editRefusal(method, false), null, method);
     assert.equal(editRefusal(method, true), null, method);

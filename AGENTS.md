@@ -64,11 +64,15 @@ checks on Node 20 for every pull request and push to `main`.
   returns in its dry run and confirmed result, built from redacted values.
 - `src/settingsReport.ts`: the markdown plan settings report, one plan or two
   side by side, behind `get_settings_report`.
-- `src/planReport.ts`: the "Retirement Plan Data and Assumptions" document
-  for an advisor's review, one plan's inputs and settings, behind
+- `src/planReport.ts`: the "Plan Inputs and Assumptions" document, one
+  plan's inputs and settings to keep, print or share, behind
   `get_plan_report`.
-- `src/printHtml.ts`: the print-ready HTML page made from a markdown report,
-  saved owner-only by `get_plan_report`.
+- `src/printHtml.ts`: the print-ready HTML page made from a markdown report.
+- `src/reportCopy.ts`: saves a report's print-ready page owner-only under
+  `~/.projectionlab-mcp/reports/` with 30-day retention and words the path
+  and `file://` link note, for `get_plan_report` and `get_settings_report`.
+- `src/retention.ts`: deletes a folder's files of one extension older than a
+  number of days, for the exports and reports folders.
 - `src/settingsReportLayout.ts`: the report's topics, tiers, descriptive row
   names and "in effect" conditions, in reading order.
 - `src/planVersion.ts`: plan version tokens and the `PLAN_CONFLICT` checks.

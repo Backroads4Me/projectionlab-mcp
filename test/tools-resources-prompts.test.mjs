@@ -1,5 +1,5 @@
 // update_plan_section and clone_plan handlers, the four resources, and the
-// four prompts, against an in-memory bridge that re-stamps saved plans the
+// five prompts, against an in-memory bridge that re-stamps saved plans the
 // way ProjectionLab does.
 
 import assert from "node:assert/strict";
@@ -547,13 +547,14 @@ const TOOL_SUFFIXES = new Set(
     .map(([, suffix]) => suffix),
 );
 
-test("all four prompts register and name only real tools", async () => {
+test("all five prompts register and name only real tools", async () => {
   const server = fakeServer();
   registerPrompts(server, fakeBridge({ plans: [] }));
   assert.deepEqual([...server.prompts.keys()].sort(), [
     "analyze-plan",
     "compare-plans",
     "optimize-tax",
+    "plan-report",
     "review-assumptions",
   ]);
   for (const [name, { handler }] of server.prompts) {
@@ -581,4 +582,14 @@ test("prompt tool calls carry the plan name as valid JSON arguments", async () =
       assert.equal(typeof args.section, "string");
     }
   }
+});
+
+test("the plan report prompt calls the report tool with the plan name", async () => {
+  const server = fakeServer();
+  registerPrompts(server, fakeBridge({ plans: [] }));
+  const planName = 'My "Early" Plan';
+  const { messages } = await server.prompts.get("plan-report").handler({ planName });
+  const [, json] = /projectionlab_get_plan_report (\{.*\})/.exec(messages[0].content.text);
+  assert.deepEqual(JSON.parse(json), { planIdentifier: planName });
+  assert.match(messages[0].content.text, /file:\/\/ link/);
 });

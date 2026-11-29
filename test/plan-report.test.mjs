@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -120,7 +120,7 @@ function section(text, heading) {
 
 test("the header names the plan and the read date", async () => {
   const text = await report();
-  assert.ok(text.startsWith("# Retirement Plan Data and Assumptions\n"));
+  assert.ok(text.startsWith("# Plan Inputs and Assumptions\n"));
   assert.match(text, /\*\*Plan:\*\* Main Plan/);
   assert.match(text, /\*\*Data read:\*\* 2023-11-14/);
   assert.doesNotMatch(text, /plan ID|plan_main\b/);
@@ -371,7 +371,7 @@ test("the tool saves a print-ready owner-only HTML copy and gives its path", asy
   assert.match(match[1], /main-plan-\d{4}-\d{2}-\d{2}\.html$/);
   assert.equal(statSync(match[1]).mode & 0o777, 0o600);
   const html = readFileSync(match[1], "utf8");
-  assert.match(html, /<h1>Retirement Plan Data and Assumptions<\/h1>/);
+  assert.match(html, /<h1>Plan Inputs and Assumptions<\/h1>/);
   assert.match(html, /<th>Milestone<\/th>/);
   assert.match(html, /@page/);
   assert.doesNotMatch(html, /sensitive-token/);
@@ -400,4 +400,29 @@ test("the printable page reads tables, escapes and inline styles", () => {
   assert.match(html, /<p><strong>Plan:<\/strong> A &amp; B<br>\n<em>Note<\/em> and <code>code<\/code><\/p>/);
   assert.match(html, /<thead><tr><th>Name<\/th><th>Value<\/th><\/tr><\/thead>/);
   assert.match(html, /<td>a \| b<\/td><td>c \\ d<\/td>/);
+});
+
+test("saving a copy prunes report copies older than 30 days", async () => {
+  const dir = join(process.env.HOME, ".projectionlab-mcp", "reports");
+  await runTool({ planIdentifier: "Main Plan" });
+  const age = (path, days) => {
+    const when = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    utimesSync(path, when, when);
+  };
+  const expired = join(dir, "old-plan-2020-01-01.html");
+  const recent = join(dir, "recent-plan-2026-01-01.html");
+  const other = join(dir, "notes.txt");
+  for (const path of [expired, recent, other]) writeFileSync(path, "x");
+  age(expired, 40);
+  age(recent, 10);
+  age(other, 40);
+  const result = await runTool({ planIdentifier: "Main Plan" });
+  assert.match(result.content[1].text, /kept for 30 days/);
+  const deadline = Date.now() + 3000;
+  while (existsSync(expired) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.ok(!existsSync(expired), "an expired copy is pruned");
+  assert.ok(existsSync(recent), "a copy inside retention stays");
+  assert.ok(existsSync(other), "other files are left alone");
 });

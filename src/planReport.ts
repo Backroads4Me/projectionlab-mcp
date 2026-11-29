@@ -111,8 +111,8 @@ const WITHDRAW_NAMES: Record<string, string> = {
 };
 
 /**
- * One plan's inputs and settings as a markdown document for a reviewer,
- * such as a financial advisor, to rebuild the plan from: the household,
+ * One plan's inputs and settings as a markdown document to keep, print or
+ * share, complete enough for someone to rebuild the plan from: the household,
  * Current Finances, milestones, income, expenses, flows, how the plan treats
  * each account and asset, and every plan setting. Projected outcomes are not
  * part of the export, so the document holds none.
@@ -155,7 +155,7 @@ export function renderPlanReport(data: unknown, plan: PlanObj): string {
     typeof safePlan.name === "string" && safePlan.name !== ""
       ? safePlan.name
       : String(safePlan.id ?? "Unnamed plan");
-  const lines: string[] = ["# Retirement Plan Data and Assumptions", ""];
+  const lines: string[] = ["# Plan Inputs and Assumptions", ""];
   lines.push(`**Plan:** ${name}  `);
   const read = dateText(readAt);
   if (read) lines.push(`**Data read:** ${read}  `);

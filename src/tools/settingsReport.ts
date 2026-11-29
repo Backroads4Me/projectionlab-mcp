@@ -4,6 +4,7 @@ import type { Bridge } from "../bridge.js";
 import { ProjectionLabError, errorResult } from "../errors.js";
 import { PLAN_SETTING_SECTIONS } from "../planSettings.js";
 import { planNotFoundError, requirePlans, resolvePlan } from "../plans.js";
+import { savePrintCopy } from "../reportCopy.js";
 import { renderSettingsReport } from "../settingsReport.js";
 
 const PLAN_IDENTIFIER =
@@ -28,7 +29,11 @@ export function registerSettingsReportTool(server: McpServer, bridge: Bridge) {
         "marker and a count of differing settings. Use this when the user asks to see, " +
         "review or compare plan settings; use projectionlab_get_plan_settings for the " +
         "paths and types a write needs, and projectionlab_diff for events and accounts. " +
-        "Present the report to the user as returned.",
+        "It also saves a print-ready HTML copy, owner-only, under ~/.projectionlab-mcp/reports/ " +
+        "and gives its path and a file:// link: opened in a browser, its Print or save as " +
+        "PDF button prints it. Give the user the link and that step. " +
+        "Present the report to the user as returned; it holds private figures, so never " +
+        "send it anywhere outside the conversation.",
       inputSchema: {
         planIdentifier: z.string().trim().min(1).describe(PLAN_IDENTIFIER),
         comparePlanIdentifier: z
@@ -80,7 +85,18 @@ export function registerSettingsReportTool(server: McpServer, bridge: Bridge) {
           section,
           differencesOnly,
         });
-        return { content: [{ type: "text", text: report }] };
+        const names = selected.map((plan) => String(plan.name ?? plan.id ?? "plan"));
+        const note = await savePrintCopy(
+          report,
+          `Plan settings: ${names.join(" vs ")}`,
+          `settings ${names.join(" vs ")}`,
+        );
+        return {
+          content: [
+            { type: "text", text: report },
+            { type: "text", text: note },
+          ],
+        };
       } catch (err) {
         return errorResult(err);
       }

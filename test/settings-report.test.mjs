@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { v5Export } from "./fixtures/v5-export.mjs";
 
 process.env.PL_API_KEY = "test-api-key";
@@ -11,6 +12,8 @@ process.env.PL_SNAPSHOT_DIR = join(
   "snapshots",
 );
 process.env.LOG_LEVEL = "error";
+// The print-ready copies go under the home folder, so keep them in a temp one.
+process.env.HOME = mkdtempSync(join(tmpdir(), "plmcp-report-home-"));
 
 const { formatValue, parseEnabledBy, renderSettingsReport } = await import(
   "../dist/settingsReport.js"
@@ -313,4 +316,19 @@ test("words splits a capital run and keeps capitals", async () => {
   assert.equal(words("partAPremium"), "Part A premium");
   assert.equal(words("rothIRA"), "Roth IRA");
   assert.equal(words("living-expenses"), "Living expenses");
+});
+
+test("the tool saves a print-ready owner-only HTML copy and gives its path and link", async () => {
+  const result = await runTool({ planIdentifier: "Main Plan", comparePlanIdentifier: "Retire Early" });
+  assert.equal(result.isError, undefined);
+  const note = result.content[1].text;
+  const path = /Print-ready copy: (\S+\.html)/.exec(note)?.[1];
+  assert.ok(path, note);
+  assert.ok(path.startsWith(join(process.env.HOME, ".projectionlab-mcp", "reports")));
+  assert.match(path, /settings-main-plan-vs-retire-early-\d{4}-\d{2}-\d{2}\.html$/);
+  assert.equal(fileURLToPath(/Link: (file:\/\/\S+)/.exec(note)[1]), path);
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  const html = readFileSync(path, "utf8");
+  assert.match(html, /<title>Plan settings: Main Plan vs Retire Early<\/title>/);
+  assert.match(html, /Print or save as PDF/);
 });

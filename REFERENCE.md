@@ -109,6 +109,8 @@ The server starts without `PL_API_KEY` so it can tell the agent what is missing;
 | `projectionlab_get_current_finances` | Get Current Finances or list typed paths for one account | No |
 | `projectionlab_update_account` | Patch one Current Finances account by top-level fields or nested dot paths | Yes |
 | `projectionlab_update_plan_event` | Patch one event by top-level fields or nested dot paths | Yes |
+| `projectionlab_add_plan_event` | Add one income or expense item built from ProjectionLab's defaults for its type | Yes |
+| `projectionlab_remove_plan_event` | Remove one income or expense item; refuses generated, locked, debt-payment and referenced items | Yes |
 | `projectionlab_update_plan_settings` | Patch existing assumptions, Monte Carlo, or withdrawal settings by path | Yes |
 | `projectionlab_update_plan_section` | Replace a whole section of a plan (dry-run by default) | Yes |
 | `projectionlab_clone_plan` | Copy a plan to a new, named plan for what-if scenarios | Yes |

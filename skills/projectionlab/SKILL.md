@@ -497,6 +497,8 @@ Every tool below also takes `confirm` (default `false`, a dry run).
 |---|---|---|
 | Assumption, Chance of Success or withdrawal setting | `projectionlab_update_plan_settings` | `planIdentifier`, `section`, `changes` (path -> value) |
 | One income, expense, account, asset, milestone or priority event in a plan | `projectionlab_update_plan_event` | `planIdentifier`, `section`, `eventIdentifier`, `pathChanges` |
+| A new income or expense item in a plan | `projectionlab_add_plan_event` | `planIdentifier`, `section` (`income` or `expenses`), `type`, optional `name`, `amount`, `start`, `end`, `pathChanges` |
+| Remove an income or expense item from a plan | `projectionlab_remove_plan_event` | `planIdentifier`, `section`, `eventIdentifier` |
 | One Current Finances account, debt or real asset | `projectionlab_update_account` | `accountId` (exact), `pathChanges` |
 | A what-if copy of a plan | `projectionlab_clone_plan` | `planIdentifier`, `newName` |
 | Remove a plan the user has decided to discard | `projectionlab_delete_plan` | `planId` (exact ID only) |

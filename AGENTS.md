@@ -81,13 +81,16 @@ checks on Node 20 for every pull request and push to `main`.
 - `src/logger.ts`: structured stderr logger, scrubbing `PL_API_KEY` from all output.
 - `src/largeOutput.ts`: writes oversized tool outputs to `~/.projectionlab-mcp/exports/` with 30-day retention.
 - `src/dataModel.ts`: ProjectionLab data model annotations and validation.
+- `src/appMap.ts`: the ProjectionLab 5 app map (screens, click paths, routes,
+  evidence tags) and the field-to-screen lookup behind `projectionlab://app-map`
+  and `projectionlab_find_in_app`.
 - `src/linkedFields.ts`: the plan event fields ProjectionLab 5 copies from a
   linked Current Finances item, which plan writes refuse to change.
 - `src/snapshot.ts`: pre-write snapshots + retention.
 - `src/secureFs.ts`: owner-only directory and file writes.
 - `src/tools/*`: one file per tool or closely related group (`restore.ts`,
   `snapshots.ts`); each exports a `register…Tool(s)(server, …)`.
-- `src/resources/*`: MCP resources (`data-model`, `guide`, `knowledge`, `plan-data`, `summary`).
+- `src/resources/*`: MCP resources (`app-map`, `data-model`, `guide`, `knowledge`, `plan-data`, `summary`).
 - `src/prompts/index.ts`: analysis prompt templates.
 - `skills/projectionlab/SKILL.md`: the agent guide for *users* of the server,
   shipped in the package and served as `projectionlab://guide`. Keep it in

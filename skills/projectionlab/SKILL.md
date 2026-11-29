@@ -157,6 +157,7 @@ narrowest read that answers the question.
 | A readable report of a plan's settings, or two plans' settings side by side | `projectionlab_get_settings_report` |
 | One plan's inputs and assumptions as a document to keep, print, or share | `projectionlab_get_plan_report` |
 | Current Finances, or one account's editable paths | `projectionlab_get_current_finances` |
+| Where something is in the ProjectionLab app | `projectionlab_find_in_app` |
 | Everything (rarely needed) | `projectionlab_export_data` |
 | Snapshots already saved (id, time, operation, sections) | `projectionlab_list_snapshots` |
 | What changed between a snapshot and now, or between two snapshots | `projectionlab_diff` |
@@ -265,13 +266,29 @@ Resources: `projectionlab://knowledge` (data model, FIRE and decumulation
 concepts, retirement tax concepts without yearly figures, an analysis
 checklist, and an index of ProjectionLab help articles),
 `projectionlab://data-model` (field meanings, units, and allowed values for
-`listPaths` writes, version-stamped), `projectionlab://summary` and
+`listPaths` writes, version-stamped), `projectionlab://app-map` (where each
+screen and labelled field is in the app, with click paths),
+`projectionlab://summary` and
 `projectionlab://plan-data` (full export).
 Prompts: `analyze-plan`, `optimize-tax` and `plan-report` (`planName`),
 `compare-plans` (`plan1`, `plan2`), `review-assumptions` (`planName`).
 
 Account vocabulary: `projectionlab://knowledge` defines the account types. Say
 `taxable`, `tax-deferred` or `tax-free`; do not say "pre-tax" or "post-tax".
+
+### Finding things in the app
+
+When you tell the user where to look or click, take the screen name and click
+path from `projectionlab_find_in_app` or `projectionlab://app-map`, not from
+memory, and use them as written. ProjectionLab 5 renamed several screens:
+Current Finances is Net Worth, Progress is the History button on Net Worth,
+About You is Household in the profile menu, Unsecured Debts are Debts in Net
+Worth, and Priorities are Flows. Translate a user's older name to the current
+one. The sidebar's Settings group holds the plan's settings; Settings in the
+profile menu holds the account's. A path tagged `[bundle]` comes from the
+app's build and was not followed in the app, so say so. Cash Flow, Tax
+Analytics and Reports show results the app computes, which this server cannot
+read.
 
 ### What the server cannot tell you
 

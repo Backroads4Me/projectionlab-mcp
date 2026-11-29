@@ -11,10 +11,12 @@ import { changeSummary, rollbackSummary } from "../changeSummary.js";
  * The instant this server process started.
  *
  * A snapshot folder is shared by every server process on the machine and
- * survives restarts, so the folder alone cannot say what this session did.
- * The process start can: this server takes no write before it is up, so every
- * backup it takes is at or after this instant, and backups left by an earlier
- * server process or an earlier host fall outside it. A caller who wants a
+ * survives restarts, and a backup does not record which process took it.
+ * The process start bounds the window instead: this server takes no write
+ * before it is up, so every backup it takes is at or after this instant, and
+ * backups left by an earlier server process fall outside it. A backup another
+ * server process takes in the same folder after this instant, for another
+ * MCP host running at the same time, falls inside it. A caller who wants a
  * different window passes `since`.
  */
 const PROCESS_START_ISO = new Date(performance.timeOrigin).toISOString();
@@ -67,9 +69,9 @@ export function registerListChangesTool(
   server.registerTool(
     "projectionlab_list_changes",
     {
-      title: "List Session Changes",
+      title: "List Recent Changes",
       description:
-        "Lists the confirmed writes this server process has made, oldest first, each with " +
+        "Lists the confirmed writes since this server process started, oldest first, each with " +
         "the projectionlab_rollback call that undoes it. A write counts once it is confirmed, " +
         "because that is when its backup is saved, so a dry run never appears here. Each entry " +
         "gives the time, the operation, the data sections the backup holds, the change in plain " +
@@ -77,6 +79,8 @@ export function registerListChangesTool(
         "or item changed, so use projectionlab_diff with the entry's snapshotId to see values. " +
         "A rollback restores a whole section, so undoing one change also undoes every later " +
         "write to the same section; it is itself a dry run until confirm is true. " +
+        "The list comes from the snapshot folder every server process on this machine shares, " +
+        "so a write another MCP host's server made in the same window is listed too. " +
         "Defaults to the changes made since this server process started; pass since to list a " +
         "wider or narrower window.",
       inputSchema: {
@@ -86,7 +90,7 @@ export function registerListChangesTool(
           .describe(
             "ISO 8601 time carrying an explicit Z or ±HH:MM offset, such as 2026-11-08T15:30:00Z " +
               "or 2026-11-08T15:30:00+02:00; lists the changes at or after it. Omit it to list " +
-              "this session's changes, those taken since this server process started. Times " +
+              "the changes taken since this server process started. Times " +
               "without an offset and bare dates are refused because their instant is ambiguous.",
           ),
       },

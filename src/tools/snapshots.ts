@@ -2,7 +2,7 @@ import { z } from "zod";
 import { toJson } from "../json.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { type Bridge, type WriteContext, writeContextFields } from "../bridge.js";
-import { resolveSnapshot, type SnapshotManager } from "../snapshot.js";
+import { refusedBeforeWrite, resolveSnapshot, type SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
 import { ProjectionLabError, errorResult } from "../errors.js";
 import { REDACTED, containsText, hasApiKeyPlaceholder } from "../redact.js";
@@ -21,6 +21,26 @@ const RESTORE_METHODS: Partial<Record<string, WireMethod>> = {
   plans: "restorePlans",
   settings: "restoreSettings",
 };
+
+/**
+ * A rollback that stopped after writing some of its sections: names the
+ * sections restored and those left as they were, and the pre-rollback
+ * snapshot that holds the state before the rollback began.
+ */
+function partialRollbackError(
+  err: unknown,
+  restored: readonly string[],
+  sections: readonly string[],
+  preRollbackId: string,
+): ProjectionLabError {
+  const left = sections.filter((section) => !restored.includes(section));
+  const cause = err instanceof Error ? err.message : String(err);
+  return new ProjectionLabError(
+    err instanceof ProjectionLabError ? err.code : "UNKNOWN",
+    `Rollback stopped partway: ${restored.join(", ")} restored, ${left.join(", ") || "none"} not. ${cause}`,
+    `Snapshot ${preRollbackId} holds the data from before this rollback; pass it to projectionlab_rollback to undo the part that was written, or fix the cause and run this rollback again.`,
+  );
+}
 
 export function registerSnapshotTools(
   server: McpServer,
@@ -203,53 +223,61 @@ export function registerSnapshotTools(
         for (const section of snapshot.sections) {
           sectionsToBackup[section] = sectionOf(currentData, section);
         }
-        await snapshots.create(
+        const preRollback = await snapshots.create(
           `rollback_pre_${snapshot.id}`,
           snapshot.sections,
           sectionsToBackup,
         );
 
-        // restorePlans replaces every plan, so refuse when a plan was saved
-        // in ProjectionLab since the read above. This early check refuses
-        // before any section is applied; the plans write below checks again,
-        // atomically with the write.
-        const currentPlans = exportSections(currentData).plans;
-        if (
-          snapshot.sections.includes("plans") &&
-          snapshot.data.plans !== undefined
-        ) {
-          await assertPlansUnchanged(bridge, currentPlans);
-        }
-
-        // Apply the rollback
         const restoredSections: string[] = [];
         let written: WriteContext | void = undefined;
-        // Plans go first: their conflict check compares against the read
-        // above, and a refusal then leaves every section untouched.
-        const ordered = [...snapshot.sections].sort(
-          (a, b) => Number(b === "plans") - Number(a === "plans"),
-        );
-        for (const section of ordered) {
-          const sectionData = snapshot.data[section];
-          if (sectionData === undefined) continue;
-
-          switch (section) {
-            case "currentFinances":
-              written = await bridge.restoreCurrentFinances(sectionData);
-              break;
-            case "plans":
-              written = await bridge.restorePlansIfUnchanged(
-                currentPlans,
-                sectionData as unknown[],
-              );
-              break;
-            case "settings":
-              written = await bridge.restoreSettings(sectionData);
-              break;
-            default:
-              continue;
+        try {
+          // restorePlans replaces every plan, so refuse when a plan was saved
+          // in ProjectionLab since the read above. This early check refuses
+          // before any section is applied; the plans write below checks again,
+          // atomically with the write.
+          const currentPlans = exportSections(currentData).plans;
+          if (
+            snapshot.sections.includes("plans") &&
+            snapshot.data.plans !== undefined
+          ) {
+            await assertPlansUnchanged(bridge, currentPlans);
           }
-          restoredSections.push(section);
+
+          // Apply the rollback
+          // Plans go first: their conflict check compares against the read
+          // above, and a refusal then leaves every section untouched.
+          const ordered = [...snapshot.sections].sort(
+            (a, b) => Number(b === "plans") - Number(a === "plans"),
+          );
+          for (const section of ordered) {
+            const sectionData = snapshot.data[section];
+            if (sectionData === undefined) continue;
+
+            switch (section) {
+              case "currentFinances":
+                written = await bridge.restoreCurrentFinances(sectionData);
+                break;
+              case "plans":
+                written = await bridge.restorePlansIfUnchanged(
+                  currentPlans,
+                  sectionData as unknown[],
+                );
+                break;
+              case "settings":
+                written = await bridge.restoreSettings(sectionData);
+                break;
+              default:
+                continue;
+            }
+            restoredSections.push(section);
+          }
+        } catch (err) {
+          if (restoredSections.length === 0) {
+            if (refusedBeforeWrite(err)) await snapshots.discard(preRollback.id);
+            throw err;
+          }
+          throw partialRollbackError(err, restoredSections, snapshot.sections, preRollback.id);
         }
 
         // Re-read and confirm each restored section landed.

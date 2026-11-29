@@ -316,7 +316,7 @@ export function registerUpdatePlanSectionTool(
           `Updating "${section}" of plan "${plan.name}" (${diff.currentCount} → ${diff.newCount} items)`,
         );
 
-        const written = await bridge.restorePlansIfUnchanged(plans, updatedPlans);
+        const written = await snapshots.guard(snapshot, () => bridge.restorePlansIfUnchanged(plans, updatedPlans));
 
         // Verify by re-reading; match by plan id since order may change.
         // Compares submitted content (not just counts) so a rejected,

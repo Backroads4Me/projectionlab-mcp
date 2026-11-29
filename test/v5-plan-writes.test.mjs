@@ -57,6 +57,7 @@ function snapshotStore(held) {
   const created = [];
   return {
     created,
+    guard: (_snapshot, write) => write(),
     async create(operation, sections, data) {
       created.push({ operation, sections, data: structuredClone(data), layout: "v5" });
       return { id: `snap-${created.length}` };

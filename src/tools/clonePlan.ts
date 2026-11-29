@@ -121,7 +121,7 @@ export function registerClonePlanTool(
           "clonePlan",
           `Copying plan "${String(source.name)}" to "${String(clone.name)}"`,
         );
-        const written = await bridge.restorePlansIfUnchanged(plans, [...plans, clone]);
+        const written = await snapshots.guard(snapshot, () => bridge.restorePlansIfUnchanged(plans, [...plans, clone]));
 
         const verifyData = await bridge.exportData({ fresh: true });
         const after = exportSections(verifyData).plans;

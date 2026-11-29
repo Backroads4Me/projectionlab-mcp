@@ -98,7 +98,9 @@ export function registerDeletePlanTool(
           plans,
         });
         log.info("deletePlan", `Deleting plan "${String(target.name)}"`);
-        const written = await bridge.restorePlansIfUnchanged(plans, withoutPlan(plans, String(target.id)));
+        const written = await snapshots.guard(snapshot, () =>
+          bridge.restorePlansIfUnchanged(plans, withoutPlan(plans, String(target.id))),
+        );
 
         const verifyData = await bridge.exportData({ fresh: true });
         const after = exportSections(verifyData).plans;

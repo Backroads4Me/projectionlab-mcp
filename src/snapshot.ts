@@ -8,6 +8,20 @@ import { secureMkdir, secureWriteFile } from "./secureFs.js";
 import { log } from "./logger.js";
 import type { Snapshot } from "./types/projectionlab.js";
 
+/** The codes the bridge refuses a write with before sending it to
+ * ProjectionLab (src/extensionBridge.ts writeContext and
+ * restorePlansIfUnchanged), so a refusal with one of them changed nothing. */
+const REFUSED_BEFORE_WRITE: ReadonlySet<string> = new Set([
+  "PLAN_CONFLICT",
+  "APP_BUSY",
+  "READ_ONLY_MODE",
+]);
+
+/** Whether `err` is a write refusal that left ProjectionLab untouched. */
+export function refusedBeforeWrite(err: unknown): boolean {
+  return err instanceof ProjectionLabError && REFUSED_BEFORE_WRITE.has(err.code);
+}
+
 const RETENTION_DAYS = 30;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -150,6 +164,32 @@ export class SnapshotManager {
     );
 
     return snapshot;
+  }
+
+  /**
+   * Run `write`, the write `snapshot` backs up. A write refused before it
+   * reached ProjectionLab changed nothing, so its backup is removed, leaving
+   * no change to list or roll back, and the refusal passes on.
+   */
+  async guard<T>(snapshot: Pick<Snapshot, "id">, write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (err) {
+      if (refusedBeforeWrite(err)) await this.discard(snapshot.id);
+      throw err;
+    }
+  }
+
+  /** Remove the snapshot `id`; one already gone is not an error. */
+  async discard(id: string): Promise<void> {
+    try {
+      await unlink(join(this.dir, `${id}.json`));
+      log.info("snapshot", `Removed snapshot ${id}: its write was refused before it was sent`);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        log.warn("snapshot", `Could not remove snapshot ${id}: ${err}`);
+      }
+    }
   }
 
   async list(): Promise<Omit<Snapshot, "data">[]> {

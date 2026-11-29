@@ -214,7 +214,7 @@ export function registerRemovePlanEventTool(
           `Removing event "${label}" from "${section}" of plan "${plan.name}"`,
         );
 
-        const written = await bridge.restorePlansIfUnchanged(plans, updatedPlans);
+        const written = await snapshots.guard(snapshot, () => bridge.restorePlansIfUnchanged(plans, updatedPlans));
 
         // Verify on a fresh read: the plan is there, one event fewer, and none
         // carries the removed id.

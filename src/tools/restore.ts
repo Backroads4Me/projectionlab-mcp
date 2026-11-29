@@ -248,11 +248,11 @@ export function registerRestoreTools(
           };
         }
 
-        await snapshots.create("restoreCurrentFinances", ["currentFinances"], {
+        const snapshot = await snapshots.create("restoreCurrentFinances", ["currentFinances"], {
           currentFinances: stored,
         });
 
-        const written = await bridge.restoreCurrentFinances(currentFinances);
+        const written = await snapshots.guard(snapshot, () => bridge.restoreCurrentFinances(currentFinances));
 
         const { verified, detail } = await verify(
           bridge,
@@ -365,11 +365,11 @@ export function registerRestoreTools(
           };
         }
 
-        await snapshots.create("restorePlans", ["plans"], {
+        const snapshot = await snapshots.create("restorePlans", ["plans"], {
           plans: sectionOf(exportData, "plans"),
         });
 
-        const written = await bridge.restorePlansIfUnchanged(currentPlans, plans);
+        const written = await snapshots.guard(snapshot, () => bridge.restorePlansIfUnchanged(currentPlans, plans));
 
         const { verified, detail } = await verify(bridge, "plans", plans);
 
@@ -479,11 +479,11 @@ export function registerRestoreTools(
           };
         }
 
-        await snapshots.create("restoreSettings", ["settings"], {
+        const snapshot = await snapshots.create("restoreSettings", ["settings"], {
           settings: stored,
         });
 
-        const written = await bridge.restoreSettings(settings);
+        const written = await snapshots.guard(snapshot, () => bridge.restoreSettings(settings));
 
         const { verified, detail } = await verify(bridge, "settings", settings);
 

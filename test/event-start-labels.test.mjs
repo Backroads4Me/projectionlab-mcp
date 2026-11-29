@@ -182,7 +182,7 @@ test("the section dry run names repeated events by start", async () => {
         return structuredClone(state);
       },
     },
-    { async create() {} },
+    { async create() {}, guard: (_snapshot, write) => write(), },
   );
   const sectionData = structuredClone(main.expenses);
   sectionData.events[1].amount = 250;

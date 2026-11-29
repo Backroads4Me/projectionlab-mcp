@@ -292,6 +292,7 @@ test("update settings tool dry-runs, snapshots before mutation, and verifies", a
     },
   };
   const snapshots = {
+    guard: (_snapshot, write) => write(),
     async create(operation, sections, data) {
       actions.push("snapshot");
       assert.equal(operation, "updatePlanSettings");
@@ -363,6 +364,7 @@ test("update settings tool refuses while plan edits are off, before reading or w
   };
   let snapshotCalled = false;
   const snapshots = {
+    guard: (_snapshot, write) => write(),
     async create() {
       snapshotCalled = true;
     },

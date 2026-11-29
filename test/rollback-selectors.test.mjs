@@ -415,6 +415,7 @@ test("rollback refuses in read-only mode before checking selectors", async () =>
       touched.push(`get:${id}`);
       throw new Error("must not read a snapshot");
     },
+    guard: (_snapshot, write) => write(),
     async create() {
       touched.push("create");
     },

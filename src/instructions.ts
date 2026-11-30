@@ -29,5 +29,5 @@ export const SERVER_INSTRUCTIONS = `ProjectionLab MCP: reads and edits the user'
 - Change the plan only when the user explicitly asks.
 - Plan figures are private: never send them outside the conversation. Never reveal PL_API_KEY or the WebSocket token.
 - ProjectionLab computes every projection and Chance of Success figure; the server never calculates one. projectionlab_get_projection and projectionlab_get_chance_of_success read ProjectionLab's results for the plan open in the app, and projectionlab_run_chance_of_success starts a run. It is the one tool that acts in the app with plan edits off and no confirm step, so call it only when the user asks for a run. Attribute every figure to ProjectionLab and relay each result's summary.
-- The tools read ProjectionLab's backup export: a field being present does not mean the app uses it, and a write that stored a value does not prove the app acts on it. Check a change's effect in the ProjectionLab UI.
+- The tools read ProjectionLab's backup export: a field being present does not mean the app uses it, and a write that stored a value does not prove the app acts on it. Check a change's effect with the results tools, or in the ProjectionLab UI for results they do not read.
 - Provide information and education, not personalized financial advice.`;

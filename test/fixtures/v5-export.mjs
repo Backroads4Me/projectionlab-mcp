@@ -1,7 +1,7 @@
 // A synthetic ProjectionLab 5 export (Plugin API contract 2). Every name, id
 // and amount is invented. Paths, value types, and the `type`/`kind` values
-// follow the v5 export structure baseline; fields the baseline records only
-// as a type (partnerStatus, withdraw) carry placeholder strings. The layout:
+// follow a real ProjectionLab 5 export; fields whose real values are not
+// recorded (partnerStatus, withdraw) carry placeholder strings. The layout:
 // one envelope whose documents each carry their own schema, accounts keyed
 // by id and narrowed by `kind`, `archivedOn` present only on archived
 // accounts, and loans as debt accounts linked to the asset they secure

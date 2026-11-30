@@ -10,10 +10,6 @@ ProjectionLab is a retirement and financial-planning app. This project connects 
 - *"Copy my plan as 'Returns -2%' and lower the stock and bond returns by 2 points in the copy, so I can compare the two in ProjectionLab."*
 - *"Raise my travel spending to $12,000 a year, then rerun Chance of Success and tell me how it changed."*
 
-![An assistant lists the biggest expenses in a sample plan, then previews lowering travel to $9,000 a year before saving anything](https://raw.githubusercontent.com/Backroads4Me/projectionlab-mcp/main/assets/chat-plan-change-preview.png)
-
-*Asking about a plan, then previewing a change before it is saved.*
-
 The assistant can look at your plan and walk through tradeoffs with you, and it changes things only when you say so. It starts read-only, previews each change before saving it, and backs up every change so it can be undone. Your API key stays on your computer.
 
 **Ready to try it?** [Get started](#get-started) takes a few minutes.

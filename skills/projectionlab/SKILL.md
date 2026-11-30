@@ -136,8 +136,9 @@ start, offer workflows like these:
 - **Tax strategy**: the `optimize-tax` prompt for Roth conversions, brackets
   and IRMAA against the user's real ages and income, then plan copies for
   ProjectionLab's Optimizer and projections to judge.
-- **History and undo**: `projectionlab_list_snapshots` and
-  `projectionlab_rollback`.
+- **History and undo**: `projectionlab_list_changes` for what this session
+  changed, in plain words with the undo for each;
+  `projectionlab_list_snapshots` and `projectionlab_rollback`.
 
 Say plainly that ProjectionLab computes every result: the server reads
 ProjectionLab's figures and never calculates its own.
@@ -387,8 +388,10 @@ values; it is not an API, and it does not contain the application logic.
   as `"exclude"` `"retirement"`. The UI hides it and the simulation ignores
   it, so do not report it as a setting or as a reason the event might not pay.
 
-When a change's effect matters, the user has to look at the result in the
-ProjectionLab UI. The stored data cannot show it.
+When a change's effect matters, the stored data cannot show it. Read
+ProjectionLab's results again (see "Reading ProjectionLab's results"); for
+results those tools do not cover, such as Cash Flow or Tax Analytics, have
+the user look in the app.
 
 ### How ProjectionLab 5 stores the data
 
@@ -708,7 +711,7 @@ Change progress:
   List the paths again and correct the call.
 - **`WRITE_NOT_SUPPORTED`** means the account is on ProjectionLab 5, which
   has no way to make that change, such as replacing Progress (see
-  "ProjectionLab 5"). Nothing was written; help the user make the change in
+  "How ProjectionLab 5 stores the data"). Nothing was written; help the user make the change in
   the app.
 - **`CONTRACT_CHANGED`** means the ProjectionLab page changed between the
   server's version check and the write (for example, a tab on the other
@@ -729,7 +732,9 @@ at 55 plan."
    `{"planIdentifier": "Retire at 55", "section": "variables", "changes": {"inflation": 3}}`
    returns the dry-run diff. Show it to the user.
 3. After the user approves, repeat the call with `"confirm": true`, then
-   re-read the setting and suggest recalculating the plan in ProjectionLab.
+   re-read the setting, and if the effect matters, call
+   `projectionlab_get_projection` with the write's `projection` as
+   `afterProjection`.
 
 **Change an event.** User: "Raise my Groceries expense to 600 a month in my
 Retire at 55 plan."
@@ -752,7 +757,9 @@ Retire at 55 plan."
    from $500 to $600 a month. Want me to make that change?"
 3. After the user approves, repeat the call with `"confirm": true`. The reply
    gives `verified` and saves a snapshot, so `projectionlab_rollback` can undo
-   the change. Then re-read the event and suggest recalculating the plan.
+   the change. Then re-read the event, and if the effect matters, call
+   `projectionlab_get_projection` with the write's `projection` as
+   `afterProjection`.
 
 **Write a wrong enum value.** User: "Mark my Groceries expense as a
 must-have." Same plan and event as the example above.

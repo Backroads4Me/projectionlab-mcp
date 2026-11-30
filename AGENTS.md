@@ -53,9 +53,27 @@ checks on Node 20 for every pull request and push to `main`.
   since both executors copy only the function.
 - `src/appBusy.ts`: the `APP_BUSY` error for writes during Compare and What If.
 - `src/types/wire.ts`: the wire protocol contract (server ⇄ executor).
+- `src/layout.ts`: the Plugin API contract the server supports (2, on
+  ProjectionLab 5) and the export layout it reads, with the checks that
+  refuse any other contract.
+- `src/errors.ts`: the `ErrorCode` list, `ProjectionLabError`, and
+  `errorResult`, which turns any error into a tool error result with
+  `PL_API_KEY` scrubbed.
+- `src/json.ts`: `toJson`, compact unless `PL_PRETTY_JSON` is set.
 - `src/instructions.ts`: server instructions sent at initialize, and the
   loader for the agent guide.
 - `src/plans.ts`: plan, section, and event lookup helpers shared by the tools.
+- `src/planSettings.ts`: the plan settings (`variables`, `montecarlo`,
+  `withdrawalStrategy`) that `get_plan_settings` and the reports read and
+  `update_plan_settings` changes.
+- `src/clonePlan.ts`: builds and verifies the plan copy for `clone_plan`.
+- `src/deletePlan.ts`: selects the plan for `delete_plan` by exact plan ID
+  only, removes it, and verifies the removal.
+- `src/currentFinances.ts`: ProjectionLab 5 Current Finances account records
+  (`account`, `debt`, `real-asset`), their lookups, and their shape checks.
+- `src/realEstate.ts`: the labeled real-asset block (value, secured debts,
+  and equity as arithmetic on stored fields) added to `get_current_finances`
+  and the summary.
 - `src/editAccess.ts`: the write gate every mutating tool calls first, and its
   `READ_ONLY_MODE` errors.
 - `src/versionCompare.ts`: numeric `major.minor.patch` comparison; `null` for
@@ -69,6 +87,8 @@ checks on Node 20 for every pull request and push to `main`.
 - `src/changeSummary.ts`: the plain-language `summary` every write tool
   returns in its dry run and confirmed result, built from redacted values, and
   the wording `projectionlab_list_changes` gives each recorded change.
+- `src/diff.ts`: the field-level diff behind `projectionlab_diff`, of the
+  same data at two points in time or of two plans, within an output budget.
 - `src/settingsReport.ts`: the markdown plan settings report, one plan or two
   side by side, behind `get_settings_report`.
 - `src/planReport.ts`: the "Plan Inputs and Assumptions" document, one

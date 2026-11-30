@@ -1,6 +1,6 @@
 # MCP Bridge for ProjectionLab extension
 
-This Manifest V3 extension connects a normal ProjectionLab browser tab to the localhost WebSocket listener provided by `projectionlab-mcp`. It never stores or logs a ProjectionLab API key or exported financial data.
+This Manifest V3 extension connects a normal ProjectionLab browser tab to the localhost WebSocket listener provided by `projectionlab-mcp`. It runs the server's requests in that tab through ProjectionLab's Plugin API and reads the results the app has computed. It never stores or logs a ProjectionLab API key or exported financial data.
 
 ## Install
 
@@ -21,17 +21,19 @@ Requires Node.js 20 or newer.
 
 ```sh
 cd extension
-npm install
-npm run build
+npm ci
+npm run check     # syntax checks and tests
+npm run build     # dist/chromium, dist/firefox
+npm run package   # store zips in dist/
 ```
 
 In Chrome, Edge, or Brave, open the extensions page, enable Developer mode, choose **Load unpacked**, and select `extension/dist/chromium`. Click the extension's toolbar icon to open its options page, and enter the WebSocket port (8788 by default) and the shared token from `~/.projectionlab-mcp/ws-token`. The status advances from **Not connected** to **Connecting…** to **Connected** once the server accepts the token. While connected, the toolbar icon shows a green check; it shows no badge otherwise, since the server runs only while an MCP host does. Hover the icon for the current status.
 
-**Enable agent plan edits** (stored as `allowEdits` in `browser.storage.local`) is off by default. While it is off the extension refuses every request that would change ProjectionLab data, whatever the server asks, and the assistant can only read. Turning it on or off takes effect at once, with no Save or restart: the extension checks it for every request and reports each change to the server, which shows it as `writesEnabled` in `projectionlab_check_connection`.
+**Enable agent plan edits** (stored as `allowEdits` in `browser.storage.local`) is off by default. While it is off the extension refuses every request that would change your plans, Current Finances, or settings, whatever the server asks. The assistant can still read your data and ProjectionLab's projection and Chance of Success results, and open those screens. When you ask, it can also start a Chance of Success run; a run changes no plan input. Turning it on or off takes effect at once, with no Save or restart: the extension checks it for every request and reports each change to the server, which shows it as `writesEnabled` in `projectionlab_check_connection`.
 
 Do not put the ProjectionLab Plugin API key in extension options. The MCP server owns it and sends it only as an in-memory request parameter.
 
-The extension has no version of its own: the build writes the version from the repository's root `package.json` into each built manifest, so a release's server and extension share one number.
+The extension's release version is the `version` in `extension/package.json`; the build writes it into each built manifest. The extension releases separately from the server, under `extension-v` tags, and the server sets the oldest extension it accepts with `MIN_EXTENSION_VERSION`.
 
 ## Loopback test
 

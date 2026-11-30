@@ -4,17 +4,19 @@
 
 **Talk to an AI assistant about your retirement plan, and let it read and optionally update your numbers in [ProjectionLab](https://projectionlab.com) for you.**
 
-ProjectionLab is a retirement and financial-planning app. This project connects it to an AI assistant that supports MCP servers, such as Claude Desktop or Claude Code, so you can ask questions in plain English about *your* actual plan. The assistant reads and edits your plan; ProjectionLab itself runs the projections, so you see the results (charts, Chance of Success) in the app.
+ProjectionLab is a retirement and financial-planning app. This project connects it to an AI assistant that supports MCP servers, such as Claude Desktop or Claude Code, so you can ask questions in plain English about *your* actual plan. The assistant reads and edits your plan; ProjectionLab itself runs the projections, and the assistant reads the results straight from the app. This is an independent project, not affiliated with or endorsed by ProjectionLab.
 
 - *"Walk me through what my plan assumes: returns, inflation, spending, and when Social Security starts."*
 - *"Copy my plan as 'Returns -2%' and lower the stock and bond returns by 2 points in the copy, so I can compare the two in ProjectionLab."*
-- *"Raise my travel spending to $12,000 a year."* (then check the effect in ProjectionLab)
+- *"Raise my travel spending to $12,000 a year, then rerun Chance of Success and tell me how it changed."*
 
 ![An assistant lists the biggest expenses in a sample plan, then previews lowering travel to $9,000 a year before saving anything](https://raw.githubusercontent.com/Backroads4Me/projectionlab-mcp/main/assets/chat-plan-change-preview.png)
 
 *Asking about a plan, then previewing a change before it is saved.*
 
 The assistant can look at your plan and walk through tradeoffs with you, and it changes things only when you say so. It starts read-only, previews each change before saving it, and backs up every change so it can be undone. Your API key stays on your computer.
+
+**Ready to try it?** [Get started](#get-started) takes a few minutes.
 
 ---
 
@@ -43,9 +45,6 @@ Paste this into your AI assistant:
 > Please set up the ProjectionLab MCP server (the `projectionlab-mcp` npm
 > package) for me. Follow the setup instructions at
 > `https://github.com/Backroads4Me/projectionlab-mcp/blob/main/SETUP-FOR-AGENTS.md`.
-> I'm not technical, so walk me through anything you need from me (like my
-> ProjectionLab Plugin API key and installing the browser extension) one step at
-> a time. Keep it in read-only mode until I say otherwise.
 
 Your assistant installs the server, asks for your ProjectionLab Plugin API key, and walks you through a couple of short steps in your browser: adding a small helper extension from your browser's extension store and entering a connection code in its settings. When it's done, start asking questions about your plan.
 

@@ -350,3 +350,63 @@ test("readAppBusy reads Compare, What If, and revisions via readStores", async (
   assert.equal(whatIfBusy.comparing, true);
   assert.equal(whatIfBusy.whatIf, true);
 });
+
+function withEntries(bridge, entries) {
+  return {
+    ...bridge,
+    async readStores(select) {
+      const res = await bridge.readStores(select);
+      for (const [id, entry] of Object.entries(entries)) {
+        if (id in res.values) res.values[id] = entry;
+      }
+      return res;
+    },
+  };
+}
+
+test("readProjection checks the comparison's selections only while comparing", async () => {
+  const { storeBridge } = makeBridges();
+  const oversized = withEntries(storeBridge, { cmpRows: { ok: false, reason: "too-large" } });
+  assert.deepEqual(await readProjection(oversized), await readProjection(storeBridge));
+
+  install({
+    overrides: {
+      compare: { isComparing: true, isWhatIf: false, compare: { active: true, type: "plan", referenceName: "Copy", simulationRun: { data: rows() } } },
+    },
+  });
+  await assert.rejects(readProjection(oversized), { code: "APP_RESULTS_UNAVAILABLE", message: /cmpRows/ });
+});
+
+test("readChanceOfSuccess reports status before it checks the results selections", async () => {
+  const { storeBridge } = makeBridges();
+  const oversized = withEntries(storeBridge, { mcPlots: { ok: false, reason: "too-large" } });
+  await assert.rejects(readChanceOfSuccess(oversized), { code: "APP_RESULTS_UNAVAILABLE", message: /mcPlots/ });
+
+  page.stores.get("worker").monteCarloState.running = true;
+  page.stores.get("worker").monteCarloState.completedTrialCount = 2;
+  const running = await readChanceOfSuccess(oversized);
+  assert.equal(running.running, true);
+  assert.equal(running.completedTrials, 2);
+  assert.deepEqual(running, await readChanceOfSuccess(storeBridge));
+});
+
+test("a Compare state the reader cannot parse is refused, and the write gate fails open", async () => {
+  const { storeBridge, legacyBridge } = makeBridges();
+  install({ overrides: { compare: { compare: "on" } } });
+  for (const bridge of [storeBridge, legacyBridge]) {
+    await assert.rejects(readAppState(bridge), { code: "APP_RESULTS_UNAVAILABLE" });
+    await assert.rejects(readProjection(bridge), { code: "APP_RESULTS_UNAVAILABLE" });
+  }
+
+  install({ overrides: { compare: { isComparing: "yes", isWhatIf: false, compare: { active: false } } } });
+  await assert.rejects(readAppState(storeBridge), { code: "APP_RESULTS_UNAVAILABLE", message: /compare state/ });
+  const busy = await readAppBusy({
+    hasStoreReads: true,
+    hasAppResults: false,
+    callReadStores: (select) => storeBridge.readStores(select),
+    callAppState: async () => {
+      throw new Error("should not call appState");
+    },
+  });
+  assert.equal(busy, null);
+});

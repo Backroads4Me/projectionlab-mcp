@@ -208,6 +208,22 @@ function entryPresent(entry: StoreReadEntry | undefined): boolean {
   return Boolean(entry && (entry.ok || entry.reason === "gated"));
 }
 
+/**
+ * Compare and What If from the compare store. ProjectionLab 5.0.0 defines
+ * `isComparing` as `!!(...)`, so a value that is not a boolean means a store
+ * this reader cannot parse, never "Compare off". `isWhatIf` is `active`
+ * and-ed with a check of the comparison type, so it is undefined while Compare
+ * is off and only `true` counts.
+ */
+function compareFlags(res: ReadStoresResult): { comparing: boolean; whatIf: boolean } {
+  const isComparing = entryValue(res, "isComparing");
+  if (typeof isComparing !== "boolean") throw unavailable("compare state");
+  return {
+    comparing: isComparing || entryValue(res, "cmpActive") === true,
+    whatIf: entryValue(res, "isWhatIf") === true,
+  };
+}
+
 const APP_STATE_SELECTIONS: StoreSelection[] = [
   { id: "planId", store: "plan", path: ["plan", "id"] },
   { id: "planName", store: "plan", path: ["plan", "name"] },
@@ -285,8 +301,7 @@ export function appStateFromStores(res: ReadStoresResult): AppState {
     entryPresent(res.values.simMeta) ||
     entryPresent(res.values.simOutcome) ||
     entryPresent(res.values.simFirstYear);
-  const comparing = entryValue(res, "isComparing") === true || entryValue(res, "cmpActive") === true;
-  const whatIf = entryValue(res, "isWhatIf") === true;
+  const { comparing, whatIf } = compareFlags(res);
   return {
     route: res.route,
     planScreen: isPlanScreen(res.route),
@@ -509,13 +524,17 @@ export async function readAppState(bridge: Bridge): Promise<AppState> {
   return legacyApp<AppState>(bridge, "appState");
 }
 
+const COMPARISON_IDS = new Set(["cmpType", "cmpRefName", "cmpRows"]);
+
 export function projectionFromStores(
   res: ReadStoresResult,
   select: StoreSelection[],
   options: ProjectionReadOptions,
   plans: FieldPlan[],
 ): ProjectionRead {
-  checkStoreErrors(res, select);
+  // The comparison's selections are checked only while comparing, so an
+  // oversized comparison left behind after Compare ends cannot fail the read.
+  checkStoreErrors(res, select.filter((sel) => !COMPARISON_IDS.has(sel.id)));
   if (typeof res.route !== "string") throw unavailable("no current route");
   const planId = entryValue(res, "planId");
   if (typeof planId !== "string") throw unavailable("no active plan");
@@ -562,8 +581,8 @@ export function projectionFromStores(
   const rawEvents = entryValue(res, "simEvents");
   const events = Array.isArray(rawEvents) ? rawEvents : [];
 
-  const comparing = entryValue(res, "isComparing") === true || entryValue(res, "cmpActive") === true;
-  const whatIf = entryValue(res, "isWhatIf") === true;
+  const { comparing, whatIf } = compareFlags(res);
+  if (comparing) checkStoreErrors(res, select.filter((sel) => COMPARISON_IDS.has(sel.id)));
   const rawCmpType = entryValue(res, "cmpType");
   const cmpType = typeof rawCmpType === "string" ? rawCmpType : null;
   const rawCmpRefName = entryValue(res, "cmpRefName");
@@ -666,6 +685,15 @@ const MONTE_CARLO_SELECTIONS: StoreSelection[] = [
   { id: "wStats", store: "worker", path: ["monteCarloState", "stats"] },
 ];
 
+const MONTE_CARLO_RESULT_IDS = new Set([
+  "showFutureDollars",
+  "simMeta",
+  "simRows",
+  "mcPlots",
+  "mcMilestones",
+  "mcConfig",
+]);
+
 function parseMonteCarloRows(raw: unknown): RowSummary[] {
   if (!Array.isArray(raw) || raw.length === 0) throw unavailable("projection has no yearly data");
   const rows: RowSummary[] = [];
@@ -691,7 +719,9 @@ export function chanceOfSuccessFromStores(
   res: ReadStoresResult,
   options: ChanceOfSuccessReadOptions,
 ): ChanceOfSuccessRead {
-  checkStoreErrors(res, MONTE_CARLO_SELECTIONS);
+  // Results are checked only once the status says there are results to read,
+  // so a run in progress or a gated account still reports its status.
+  checkStoreErrors(res, MONTE_CARLO_SELECTIONS.filter((sel) => !MONTE_CARLO_RESULT_IDS.has(sel.id)));
   if (typeof res.route !== "string") throw unavailable("no current route");
   const planId = entryValue(res, "planId");
   if (typeof planId !== "string") throw unavailable("no active plan");
@@ -703,6 +733,7 @@ export function chanceOfSuccessFromStores(
   if (!res.allFeatures) return { ...base, gated: true };
   if (status.running) return { ...base, gated: false, ran: status.hasResults };
   if (!status.hasResults) return { ...base, gated: false, ran: false };
+  checkStoreErrors(res, MONTE_CARLO_SELECTIONS.filter((sel) => MONTE_CARLO_RESULT_IDS.has(sel.id)));
 
   const rows = parseMonteCarloRows(entryValue(res, "simRows"));
   const meta = entryValue(res, "simMeta");
@@ -857,8 +888,7 @@ export function appBusyFromState(state: unknown): AppBusy {
 
 export function appBusyFromStores(res: ReadStoresResult): AppBusy {
   checkStoreErrors(res, APP_BUSY_SELECTIONS);
-  const comparing = entryValue(res, "isComparing") === true || entryValue(res, "cmpActive") === true;
-  const whatIf = entryValue(res, "isWhatIf") === true;
+  const { comparing, whatIf } = compareFlags(res);
   const planId = entryValue(res, "planId");
   const revision = entryValue(res, "simRev");
   const runRevision = entryValue(res, "mcRunRev");

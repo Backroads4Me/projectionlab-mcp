@@ -40,7 +40,7 @@ local server.
 
 | Data | Where it comes from | Where it goes |
 | --- | --- | --- |
-| Your ProjectionLab data (plans, accounts, balances, income, expenses, and other details you entered in ProjectionLab) | ProjectionLab's Plugin API in your signed-in tab | The local server at `127.0.0.1` only |
+| Your ProjectionLab data (plans, accounts, balances, income, expenses, and other details you entered in ProjectionLab) and the projection and Chance of Success results ProjectionLab computed from it | ProjectionLab's Plugin API and the ProjectionLab app in your signed-in tab | The local server at `127.0.0.1` only |
 | Your ProjectionLab Plugin API key | The local server, which reads it from your own configuration | Passed to the Plugin API in your ProjectionLab tab for each request. The extension never stores it. |
 | The local server's port and shared token, the auto-open setting, and the Enable agent plan edits setting | You enter them on the options page | Stored in the browser's extension storage on your computer. The token is sent only to the local server, to authenticate the connection. |
 | Connection status and the last error message | The extension itself | Stored in the browser's extension storage, to show on the options page and toolbar icon |
@@ -51,11 +51,13 @@ The extension does not read your browsing history, does not access any site
 other than `https://app.projectionlab.com` and, only if you allow it on the
 options page, `https://ea.projectionlab.com`, and does not read the content of
 ProjectionLab pages beyond what the local server asks for: Plugin API results,
-and data-addressed slices of ProjectionLab's projection, Chance of Success, and
-comparison stores (from a fixed allowlist bundled in the extension, with
-secret-named fields dropped and free-account Chance of Success figures withheld
-in the page) for the plan open in the tab. To have those results computed, it
-can open the plan overview or Chance of Success screen and press Run there, as
+and selected fields of the projection, Chance of Success, and comparison
+results ProjectionLab has computed for the plan open in the tab. It reads
+those results only within a fixed list of ProjectionLab's app data built into
+the extension, drops fields with secret-sounding names (such as `apiKey` or
+`password`) in the page, and, for an account without all of ProjectionLab's
+features, returns no result figures. To have those results computed, it can
+open the plan overview or Chance of Success screen and press Run there, as
 you would.
 
 ## Where your data goes after the local server
@@ -98,7 +100,9 @@ ProjectionLab's page, under your own session.
   account on ProjectionLab Early Access. The browser grants it only when
   you press **Allow ea.projectionlab.com** on the options page, and you can
   remove it there at any time.
-- **`scripting`**: to run the Plugin API call inside that tab.
+- **`scripting`**: to run the Plugin API call inside that tab, read the
+  results ProjectionLab computed there, and open the results screens or press
+  Run when the local server asks.
 - **`storage`**: to remember the port, token, and settings.
 - **`alarms`**: to retry the connection to the local server periodically.
 

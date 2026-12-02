@@ -225,6 +225,13 @@ test("readProjection matches legacy output for rows, fields, dotted paths, selec
   const projOld = await readProjection(legacyBridge, fieldOpts);
   assert.deepEqual(projNew, projOld);
 
+  // Secret-named field segments read as null instead of failing the whole read
+  const secretOpts = { fields: ["apiToken", "token.x", "income.token", "filerVariables.password"] };
+  const secretNew = await readProjection(storeBridge, secretOpts);
+  assert.deepEqual(secretNew, await readProjection(legacyBridge, secretOpts));
+  assert.equal(secretNew.years[0].apiToken, null);
+  assert.deepEqual(secretNew.years[0]["income.token"], []);
+
   // Filtered years + Compare active
   const reference = { ...page.stores.get("plan").simulationRun, data: rows().slice(1) };
   install({

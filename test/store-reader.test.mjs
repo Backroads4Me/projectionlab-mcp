@@ -293,7 +293,7 @@ test("openScreen moves only when needed and refuses while a dialog is open", asy
   assert.equal(page.router.currentRoute.value.path, "/current-finances");
 });
 
-test("startMonteCarlo checks running when present and skips it if worker state is missing", async () => {
+test("startMonteCarlo refuses when the running flag is unreadable and reads the revision before the click", async () => {
   const call = () => storeReaderRequest({ method: "startMonteCarlo", params: [{ key: KEY }] });
   assert.equal((await call()).error.code, "RUN_UNAVAILABLE");
 
@@ -312,9 +312,24 @@ test("startMonteCarlo checks running when present and skips it if worker state i
   });
   assert.equal((await call()).error.code, "RUN_IN_PROGRESS");
 
-  // When worker store is absent, startMonteCarlo skips the running check and relies on the button.
+  // An unreadable running flag refuses without pressing Run.
+  clicks = 0;
   install({ route: "/chance-of-success", button, overrides: { worker: undefined } });
-  const fallback = await call();
-  assert.equal(fallback.ok, true);
-  assert.equal(fallback.result.pressed, "Re-run");
+  assert.equal((await call()).error.code, "APP_RESULTS_UNAVAILABLE");
+  install({ route: "/chance-of-success", button, overrides: { worker: { monteCarloState: { running: "no" } } } });
+  assert.equal((await call()).error.code, "APP_RESULTS_UNAVAILABLE");
+  assert.equal(clicks, 0);
+
+  // A click that bumps the revision synchronously does not move the baseline.
+  const bumping = {
+    ...button,
+    click: () => {
+      clicks += 1;
+      page.stores.get("monte-carlo").montecarlo.runRevision += 1;
+    },
+  };
+  install({ route: "/chance-of-success", button: bumping });
+  const bumped = await call();
+  assert.equal(clicks, 1);
+  assert.equal(bumped.result.runRevisionBefore, 3);
 });

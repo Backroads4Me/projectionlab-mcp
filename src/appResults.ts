@@ -1,6 +1,7 @@
 import type { AppBusy, Bridge, WriteContext } from "./bridge.js";
 import { ProjectionLabError } from "./errors.js";
 import { log } from "./logger.js";
+import { isSecretFieldName } from "./redact.js";
 import type {
   AppMethod,
   ReadStoresResult,
@@ -138,6 +139,9 @@ const BASE_ROW_KEYS = new Set([
   "shortfall",
 ]);
 const DISALLOWED_SEGMENTS = new Set(["__proto__", "prototype", "constructor"]);
+/** Segments src/storeReader.js refuses, which would fail the whole selection. */
+const pageRefusesSegment = (segment: string): boolean =>
+  DISALLOWED_SEGMENTS.has(segment) || isSecretFieldName(segment);
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -351,7 +355,7 @@ function buildFieldSubpaths(fields: string[]): { subpaths: StorePathSegment[][];
     }
     const dot = field.indexOf(".");
     if (dot < 0) {
-      if (field === "" || field === "summary" || DISALLOWED_SEGMENTS.has(field)) {
+      if (field === "" || field === "summary" || pageRefusesSegment(field)) {
         plans.push({ kind: "null", field });
         continue;
       }
@@ -366,16 +370,23 @@ function buildFieldSubpaths(fields: string[]): { subpaths: StorePathSegment[][];
     const cat = field.slice(0, dot);
     const selector = field.slice(dot + 1);
     const parts = field.split(".");
-    if (dot === 0 || parts.some((part) => part === "" || part === "summary" || DISALLOWED_SEGMENTS.has(part))) {
+    if (
+      dot === 0 ||
+      pageRefusesSegment(cat) ||
+      parts.some((part) => part === "" || part === "summary" || DISALLOWED_SEGMENTS.has(part))
+    ) {
       plans.push({ kind: "null", field });
       continue;
     }
+    // The selector filters category items on the server; only the direct-path
+    // fallback sends it to the page, which refuses the whole selection for a
+    // secret-named segment, so that fallback reads as null instead.
     plans.push({
       kind: "dotted",
       field,
       selector,
       catIdx: add(["summary", cat]),
-      pathIdx: add(parts),
+      pathIdx: parts.some(pageRefusesSegment) ? -1 : add(parts),
     });
   }
   return { subpaths, plans };
@@ -462,7 +473,7 @@ function evalFieldPlan(tuple: unknown[], plan: FieldPlan): unknown {
           amount: numberOrNull(item.amount),
         }));
     }
-    const direct = tuple[plan.pathIdx];
+    const direct = plan.pathIdx < 0 ? undefined : tuple[plan.pathIdx];
     return direct === undefined ? null : direct;
   }
   return null;

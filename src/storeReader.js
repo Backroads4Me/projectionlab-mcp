@@ -310,20 +310,22 @@ export async function storeReaderRequest(request) {
     if (dialogOpen()) {
       throw fail("APP_BUSY", "A dialog is open in ProjectionLab. Ask the user to finish or close it, then try again.");
     }
+    // ProjectionLab marks the Run button read-only during a run, not disabled, so
+    // this flag is the only guard against pressing Run twice: refuse when it is
+    // unreadable.
     const running = stores.get("worker")?.monteCarloState?.running;
-    if (typeof running === "boolean" && running) {
-      throw fail("RUN_IN_PROGRESS", "A Chance of Success run is already in progress.");
-    }
+    if (typeof running !== "boolean") throw unavailable("Chance of Success run state");
+    if (running) throw fail("RUN_IN_PROGRESS", "A Chance of Success run is already in progress.");
     const buttons = [...globalThis.document.querySelectorAll('button[aria-label="Run"], button[aria-label="Re-run"]')];
     const button = buttons.find((candidate) => !candidate.disabled && candidate.getClientRects().length > 0);
     if (!button) throw fail("RUN_UNAVAILABLE", "ProjectionLab's Run button is missing or disabled.");
-    button.click();
     const planObj = stores.get("plan")?.plan;
     const plan = isObject(planObj) && typeof planObj.id === "string"
       ? { id: planObj.id, name: typeof planObj.name === "string" ? planObj.name : "" }
       : { id: "", name: "" };
     const mcObj = stores.get("monte-carlo")?.montecarlo;
     const runRevisionBefore = isObject(mcObj) && isNumber(mcObj.runRevision) ? mcObj.runRevision : null;
+    button.click();
     return { pressed: button.getAttribute("aria-label"), runRevisionBefore, plan, route: path };
   }
 

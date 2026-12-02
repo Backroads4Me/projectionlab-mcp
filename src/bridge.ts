@@ -1,5 +1,5 @@
 import type { ApiContract } from "./layout.js";
-import type { AppMethod } from "./types/wire.js";
+import type { AppMethod, ReadStoresResult, StoreSelection } from "./types/wire.js";
 import type { ExportedData } from "./types/projectionlab.js";
 
 export interface ConnectionStatus {
@@ -87,6 +87,13 @@ export interface Bridge {
    * caller that polls lets other operations run between polls.
    */
   appRequest?(method: AppMethod, options?: Record<string, unknown>): Promise<unknown>;
+  /**
+   * Reads data-addressed slices of ProjectionLab's Pinia stores in one page
+   * turn (`readStores`), with the API key added.
+   */
+  readStores?(select: StoreSelection[]): Promise<ReadStoresResult>;
+  /** Whether the connected executor lists the `storeReads` feature. */
+  supportsStoreReads?(): boolean;
   /** Compare and What If in the page, or null when they cannot be read. */
   appBusy?(): Promise<AppBusy | null>;
   invalidateCache(): void;

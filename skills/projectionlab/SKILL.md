@@ -362,7 +362,9 @@ Using them:
   items by `category.selector` (`subsidies.acaSubsidies`,
   `taxableIncome.acaPremiumTaxCredit`, `expenses.health-care`, or
   `category.*` for all), or a dotted row path
-  (`filerVariables.total.irmaaMagi`).
+  (`filerVariables.total.irmaaMagi`). Extension 1.5.0 reads only totals and
+  top-level row values: there, line items and dotted paths come back `null`,
+  which means "update the extension", not "no amount".
 - `gated: true` means the account does not have all of ProjectionLab's
   features; no figures are returned, and the user reads what their account
   shows in the app.
@@ -371,6 +373,13 @@ Using them:
   Ask the user to finish, then try again.
 - `EXECUTOR_OUTDATED` means the extension is older than these tools; ask the
   user to update it.
+- `RUN_UNAVAILABLE` means ProjectionLab has no projection for the plan yet, or
+  its Run button is missing or disabled, so nothing was pressed; ask the user
+  to check the ProjectionLab screen.
+- `APP_RESULTS_UNAVAILABLE` means this ProjectionLab release stores its
+  results, or its run state, in a way the server does not read; nothing was
+  pressed. Ask the user to read the figure, or start the run, in
+  ProjectionLab.
 - Attribute every figure to ProjectionLab ("ProjectionLab projects...",
   "ProjectionLab puts the chance of success at..."), and relay each result's
   `summary` as written. Results describe the plan as entered; present them as

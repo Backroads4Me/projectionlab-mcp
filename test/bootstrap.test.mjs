@@ -151,12 +151,97 @@ test("bootstrap snippet answers the app results reads with the page code", async
     }
     const checked = keys.length;
     // A page with no Vue app has no stores to read.
-    await assert.rejects(bridge.appRequest("appState"), {
-      code: "APP_RESULTS_UNAVAILABLE",
-      message: /no Pinia stores/,
-    });
+    await assert.rejects(
+      bridge.readStores([{ id: "planId", store: "plan", path: ["plan", "id"] }]),
+      {
+        code: "APP_RESULTS_UNAVAILABLE",
+        message: /no Pinia stores/,
+      },
+    );
     // The page code checked the key before reading anything.
     assert.deepEqual(keys.slice(checked), ["test-api-key"]);
+  } finally {
+    sandbox.WebSocket = class {
+      send() {}
+      close() {}
+    };
+    await bridge.close();
+  }
+});
+
+test("bootstrap snippet reads stores, opens a screen, and presses Run with the page code", async () => {
+  const bridge = new ExtensionBridge();
+  await new Promise((r) => setTimeout(r, 100));
+
+  // Made-up stores in the shapes ProjectionLab 5 uses.
+  const stores = new Map([
+    ["plan", { plan: { id: "plan_a", name: "Sample plan" }, simulationRunRevision: 2 }],
+    ["account", { hasAllFeatures: true }],
+    ["compare", { isComparing: false, isWhatIf: false }],
+    ["monte-carlo", { montecarlo: { runRevision: 5, trialResults: [{}, {}] } }],
+    ["worker", { monteCarloState: { running: false } }],
+  ]);
+  const router = {
+    currentRoute: { value: { path: "/plan/overview" } },
+    async push(path) {
+      this.currentRoute.value = { path };
+    },
+  };
+  let clicks = 0;
+  const runButton = {
+    disabled: false,
+    getClientRects: () => [{}],
+    getAttribute: () => "Run",
+    click: () => (clicks += 1),
+  };
+  const vueApp = { config: { globalProperties: { $pinia: { _s: stores }, $router: router } } };
+  const sandbox = {
+    projectionlabPluginAPI: { version: 2, validateApiKey: async () => {} },
+    document: {
+      querySelector: (selector) => (selector === "#app" ? { __vue_app__: vueApp } : null),
+      querySelectorAll: () => [runButton],
+    },
+    WebSocket,
+    crypto: { randomUUID: () => "sandbox-instance-id" },
+    console: { log: () => {} },
+    setTimeout: (fn, ms) => {
+      const t = setTimeout(fn, ms);
+      t.unref();
+      return t;
+    },
+    clearTimeout,
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(bridge.bootstrapSnippet(), sandbox);
+
+  try {
+    for (let i = 0; i < 50; i++) {
+      if ((await bridge.checkConnection()).browser) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(bridge.supportsStoreReads(), true);
+
+    const read = await bridge.readStores([
+      { id: "planId", store: "plan", path: ["plan", "id"] },
+      { id: "trials", store: "monte-carlo", path: ["montecarlo", "trialResults", "length"] },
+      { id: "settings", store: "settings", path: ["settings"] },
+    ]);
+    assert.equal(read.route, "/plan/overview");
+    assert.equal(read.allFeatures, true);
+    assert.deepEqual(read.values.planId, { ok: true, value: "plan_a" });
+    assert.deepEqual(read.values.trials, { ok: true, value: 2 });
+    assert.deepEqual(read.values.settings, { ok: false, reason: "not-allowed" });
+
+    assert.deepEqual(await bridge.appRequest("openScreen", { screen: "chanceOfSuccess" }), {
+      moved: true,
+      route: "/chance-of-success",
+    });
+    const run = await bridge.appRequest("startMonteCarlo");
+    assert.equal(clicks, 1);
+    assert.equal(run.pressed, "Run");
+    assert.equal(run.runRevisionBefore, 5);
+    assert.deepEqual(run.plan, { id: "plan_a", name: "Sample plan" });
   } finally {
     sandbox.WebSocket = class {
       send() {}
@@ -377,7 +462,7 @@ test("the snippet lists expectApiVersion and refuses a write on another API vers
   vm.runInContext(buildBootstrapSnippet(port, "test-token"), sandbox);
   try {
     await done;
-    assert.deepEqual(hello.features, ["expectApiVersion", "appResults"]);
+    assert.deepEqual(hello.features, ["expectApiVersion", "storeReads"]);
     assert.equal(responses.get("1").ok, false);
     assert.equal(responses.get("1").error.code, "CONTRACT_CHANGED");
     assert.equal(responses.get("2").ok, true);

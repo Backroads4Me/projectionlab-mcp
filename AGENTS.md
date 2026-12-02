@@ -46,11 +46,21 @@ checks on Node 20 for every pull request and push to `main`.
 - `src/bridge.ts`: the `Bridge` interface all consumers type against.
 - `src/extensionBridge.ts`: WebSocket relay to the browser executor.
 - `src/bootstrap.ts`: generates the Tier-0 console snippet.
-- `src/appResultsPage.js`: the page function behind the app methods
-  (results reads, screen opening, pressing Run), shared by the extension and
-  the snippet. Plain JavaScript (`allowJs`) so the extension's background
-  script and its node tests import it directly; keep it self-contained,
-  since both executors copy only the function.
+- `src/storeReader.js`: the self-contained page function behind `readStores`,
+  `openScreen`, and `startMonteCarlo`, shared by the extension and the
+  snippet. Plain JavaScript (`allowJs`) so the extension's background script
+  and its node tests import it directly; keep it self-contained, since both
+  executors copy only the function. Enforces a bundled store and root
+  allowlist, drops secret-named keys, scrubs `PL_API_KEY`, and enforces the
+  premium gate in the page.
+- `src/appResults.ts`: interprets ProjectionLab's Pinia stores on the server,
+  reading via `readStores` when the executor lists `storeReads` and falling
+  back to the legacy methods (`appState`, `getProjection`, `getMonteCarlo`)
+  for older executors.
+- `src/appResultsPage.js`: the frozen page function behind the legacy app
+  methods (`appState`, `getProjection`, `getMonteCarlo`, plus `openScreen` and
+  `startMonteCarlo` for older servers), retained in the extension for
+  compatibility with 1.5.x servers.
 - `src/appBusy.ts`: the `APP_BUSY` error for writes during Compare and What If.
 - `src/types/wire.ts`: the wire protocol contract (server ⇄ executor).
 - `src/layout.ts`: the Plugin API contract the server supports (2, on
@@ -179,8 +189,13 @@ checks on Node 20 for every pull request and push to `main`.
   must list the same methods; any method missing from them counts as a write.
 - Writes are refused with `APP_BUSY` while ProjectionLab is in Compare or
   What If mode: `requireEditsEnabled` checks before the dry run, and each
-  bridge write reads `appState` again in the same chain entry, just before
-  the write. The check fails open when the page's stores cannot be read.
+  bridge write reads Compare, What If, and current revisions through
+  `src/appResults.ts` (`readStores`, or `appState` on older executors) in the
+  same chain entry, just before the write. The check fails open when the
+  page's stores cannot be read.
+- `readStores` responses pass through `redactSecrets(result, { byName: true })`
+  in `ExtensionBridge` before any interpreter sees them, complementing the
+  in-page secret-name drop and API-key scrub in `src/storeReader.js`.
 - The results tools read only what ProjectionLab computed and never compute
   a figure themselves.
 - Only one browser executor connects at a time; competing connections are

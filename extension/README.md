@@ -1,6 +1,6 @@
 # MCP Bridge for ProjectionLab extension
 
-This Manifest V3 extension connects a normal ProjectionLab browser tab to the localhost WebSocket listener provided by `projectionlab-mcp`. It runs the server's requests in that tab through ProjectionLab's Plugin API and reads the results the app has computed. It never stores or logs a ProjectionLab API key or exported financial data.
+This Manifest V3 extension connects a normal ProjectionLab browser tab to the localhost WebSocket listener provided by `projectionlab-mcp`. It runs the server's requests in that tab through ProjectionLab's Plugin API and reads the results the app has computed, within a fixed list of the app's data built into the extension. It never stores or logs a ProjectionLab API key or exported financial data.
 
 ## Install
 

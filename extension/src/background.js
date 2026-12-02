@@ -1,7 +1,8 @@
 import browser from "webextension-polyfill";
 import { executePageRequest } from "./page-main.js";
 import { appResultsRequest } from "../../src/appResultsPage.js";
-import { APP_METHODS, buildHelloFrame, buildSettingsFrame, connectionStatusForClose, doubledDelay, EARLY_ACCESS_URL_PATTERN, editRefusal, isForcedConnectChange, isStandbyClose, makeResponseFrame, NEW_TAB_LOAD_TIMEOUT_MS, reconnectBlockedForClose, retryDelayForClose, shouldAttemptReconnect, STANDBY_RETRY_MS, statusMessageForClose, tabPatternsFor, waitForTabLoad } from "./wire.js";
+import { storeReaderRequest } from "../../src/storeReader.js";
+import { APP_METHODS, STORE_READER_METHODS, buildHelloFrame, buildSettingsFrame, connectionStatusForClose, doubledDelay, EARLY_ACCESS_URL_PATTERN, editRefusal, isForcedConnectChange, isStandbyClose, makeResponseFrame, NEW_TAB_LOAD_TIMEOUT_MS, reconnectBlockedForClose, retryDelayForClose, shouldAttemptReconnect, STANDBY_RETRY_MS, statusMessageForClose, tabPatternsFor, waitForTabLoad } from "./wire.js";
 
 const DEFAULT_PORT = 8788;
 const PROTOCOL_VERSION = 1;
@@ -190,10 +191,15 @@ async function executeInTab(request) {
   const tab = await findProjectionLabTab();
   if (typeof tab.id !== "number") throw codedError("NO_TAB", "ProjectionLab tab has no usable id.");
   try {
+    const func = STORE_READER_METHODS.includes(request.method)
+      ? storeReaderRequest
+      : APP_METHODS.includes(request.method)
+        ? appResultsRequest
+        : executePageRequest;
     const injection = await browser.scripting.executeScript({
       target: { tabId: tab.id },
       world: "MAIN",
-      func: APP_METHODS.includes(request.method) ? appResultsRequest : executePageRequest,
+      func,
       args: [request],
     });
     if (!injection.length || !injection[0].result) throw codedError("NO_TAB", "ProjectionLab tab returned no result.");

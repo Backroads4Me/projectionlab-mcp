@@ -16,7 +16,7 @@ test("every write is refused while Enable agent plan edits is off", () => {
 });
 
 test("reads run whether the switch is on or off", () => {
-  assert.deepEqual([...READ_METHODS].sort(), ["apiVersion", "appState", "describeApi", "exportData", "getAccounts", "getMonteCarlo", "getProjection", "openScreen", "startMonteCarlo", "validateApiKey", "waitForApi"]);
+  assert.deepEqual([...READ_METHODS].sort(), ["apiVersion", "appState", "describeApi", "exportData", "getAccounts", "getMonteCarlo", "getProjection", "openScreen", "readStores", "startMonteCarlo", "validateApiKey", "waitForApi"]);
   for (const method of READ_METHODS) {
     assert.equal(editRefusal(method, false), null, method);
     assert.equal(editRefusal(method, true), null, method);
@@ -50,4 +50,10 @@ test("the background checks the switch from storage before running a request in 
   const options = await readFile(new URL("../src/options.js", import.meta.url), "utf8");
   assert.match(options, /browser\.storage\.local\.set\(\{ allowEdits: elements\.allowEdits\.checked \}\)/);
   assert.match(options, /allowEdits: false,/, "the switch defaults to off");
+});
+
+test("background routes readStores, openScreen, and startMonteCarlo to storeReaderRequest", async () => {
+  const source = await readFile(new URL("../src/background.js", import.meta.url), "utf8");
+  assert.match(source, /import \{ storeReaderRequest \} from "\.\.\/\.\.\/src\/storeReader\.js"/);
+  assert.match(source, /STORE_READER_METHODS\.includes\(request\.method\)\s*\?\s*storeReaderRequest\s*:\s*APP_METHODS\.includes\(request\.method\)\s*\?\s*appResultsRequest\s*:\s*executePageRequest/);
 });

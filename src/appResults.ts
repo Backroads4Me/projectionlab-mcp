@@ -212,8 +212,8 @@ function entryPresent(entry: StoreReadEntry | undefined): boolean {
  * Compare and What If from the compare store. ProjectionLab 5.0.0 defines
  * `isComparing` as `!!(...)`, so a value that is not a boolean means a store
  * this reader cannot parse, never "Compare off". `isWhatIf` is `active`
- * and-ed with a check of the comparison type, so it is undefined while Compare
- * is off and only `true` counts.
+ * and-ed with a check of the comparison type, which need not be a boolean when
+ * `active` is unset, so only `true` counts.
  */
 function compareFlags(res: ReadStoresResult): { comparing: boolean; whatIf: boolean } {
   const isComparing = entryValue(res, "isComparing");

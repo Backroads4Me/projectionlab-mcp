@@ -209,6 +209,9 @@ export function planEventAddSummary(input: {
   typeTitle: string;
   /** Path-addressed values shown as "Label: value". */
   fields: Record<string, unknown>;
+  /** Path-addressed values the type's template supplies, shown as
+   * "Label: value (default)". */
+  defaults?: Record<string, unknown>;
   timing: {
     start: unknown;
     end: unknown;
@@ -216,19 +219,21 @@ export function planEventAddSummary(input: {
   };
 }): string {
   const lines = [`Type: ${input.typeTitle}`];
-  for (const [path, value] of Object.entries(input.fields)) {
+  const line = (path: string, value: unknown, suffix: string) => {
     const field = matchDataModelField(input.section, path);
     const label = field?.uiLabel ?? pathWords(path);
     lines.push(
       isPlainObject(value)
-        ? `${label}: set`
-        : `${label}: ${valueText(value, path, field?.units, field?.allowedValues)}`,
+        ? `${label}: set${suffix}`
+        : `${label}: ${valueText(value, path, field?.units, field?.allowedValues)}${suffix}`,
     );
-  }
+  };
+  for (const [path, value] of Object.entries(input.fields)) line(path, value, "");
   for (const [field, label] of TIMING_FIELDS) {
     const text = timingText(input.timing[field as "start" | "end"], input.timing.milestones);
     if (text !== undefined) lines.push(`${label}: ${text}`);
   }
+  for (const [path, value] of Object.entries(input.defaults ?? {})) line(path, value, " (default)");
   return render(
     `Plan ${quoted(input.planName)}, add ${sectionTitle(input.section).toLowerCase()} item ${quoted(input.eventName)}:`,
     lines,

@@ -117,8 +117,33 @@ export function listAddressableValues(
   return values;
 }
 
+/**
+ * A path with each bracketed array index written as a dot segment, so
+ * `criteria[0].value` addresses the same value as `criteria.0.value`.
+ */
+export function normalizePath(path: string): string {
+  return path.replace(/\[(0|[1-9]\d*)\]/g, ".$1");
+}
+
+/** A path-keyed map with every key passed through normalizePath. */
+export function normalizePathKeys<T>(incoming: Record<string, T>): Record<string, T> {
+  const normalized: Record<string, T> = {};
+  for (const [path, value] of Object.entries(incoming)) {
+    const key = normalizePath(path);
+    if (Object.prototype.hasOwnProperty.call(normalized, key)) {
+      throw new ProjectionLabError(
+        "INVALID_INPUT",
+        `Paths "${path}" and another key both address "${key}"`,
+        "Give each value one path",
+      );
+    }
+    normalized[key] = value;
+  }
+  return normalized;
+}
+
 function parsePath(path: string, context: PathPatchContext): string[] {
-  const parts = path.split(".");
+  const parts = normalizePath(path).split(".");
   if (
     parts.length === 0 ||
     parts.some(
@@ -330,6 +355,7 @@ export function applyExistingPathChanges(
       `Inspect it with ${context.discoveryTool}`,
     );
   }
+  incoming = normalizePathKeys(incoming);
   if (Object.keys(incoming).length === 0) {
     throw new ProjectionLabError(
       "INVALID_INPUT",

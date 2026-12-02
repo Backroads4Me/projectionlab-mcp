@@ -171,6 +171,57 @@ test("getProjection maps chart x values to years and reads the user's units", as
   assert.equal(result.compare, null);
 });
 
+test("getProjection lists a category's line items by selector and reads dotted row paths", async () => {
+  const first = page.stores.get("plan").simulationRun.data[0];
+  first.summary.subsidies = {
+    total: 30,
+    events: [
+      { id: "acaMagi", name: "ACA MAGI", section: "total", amount: 70, excludeFromTotal: true },
+      { id: "acaSubsidies", name: "ACA Subsidies", amount: 30, creditType: "acaSubsidies" },
+    ],
+  };
+  first.summary.taxableIncome = {
+    total: 0,
+    events: [],
+    sections: {
+      taxCredits: {
+        events: [{ id: "acaPremiumTaxCredit:total", name: "ACA Premium Tax Credit", amount: 30, section: "total" }],
+      },
+    },
+  };
+  first.summary.income.events = [
+    { id: "rothConversion:acct_1", name: "Roth Conversion", type: "rothConversions", amount: 9 },
+    { id: "salary_1", name: "Salary", type: "salary", amount: 5 },
+  ];
+  first.filerVariables = { total: { irmaaMagi: 60 } };
+  const { result } = await call("getProjection", {
+    fields: [
+      "subsidies.acaSubsidies",
+      "subsidies.acaMagi",
+      "taxableIncome.acaPremiumTaxCredit",
+      "income.rothConversions",
+      "income.*",
+      "filerVariables.total.irmaaMagi",
+      "filerVariables.total.missing",
+      "summary.netWorth",
+    ],
+  });
+  const year = result.years[0];
+  assert.deepEqual(year["subsidies.acaSubsidies"], [
+    { id: "acaSubsidies", name: "ACA Subsidies", type: null, section: null, amount: 30 },
+  ]);
+  assert.equal(year["subsidies.acaMagi"][0].amount, 70);
+  assert.deepEqual(year["taxableIncome.acaPremiumTaxCredit"], [
+    { id: "acaPremiumTaxCredit:total", name: "ACA Premium Tax Credit", type: null, section: "total", amount: 30 },
+  ]);
+  assert.deepEqual(year["income.rothConversions"].map((item) => item.amount), [9]);
+  assert.equal(year["income.*"].length, 2);
+  assert.equal(year["filerVariables.total.irmaaMagi"], 60);
+  assert.equal(year["filerVariables.total.missing"], null);
+  assert.equal(year["summary.netWorth"], null);
+  assert.deepEqual(result.years[1]["subsidies.acaSubsidies"], null);
+});
+
 test("getProjection filters years and carries the Compare reference's projection", async () => {
   const reference = { ...page.stores.get("plan").simulationRun, data: rows().slice(1) };
   install({ overrides: { compare: { isComparing: true, isWhatIf: true, compare: { active: true, type: "plan", referenceName: "Copy", simulationRun: reference } } } });

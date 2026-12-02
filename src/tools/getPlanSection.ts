@@ -51,6 +51,8 @@ function resolvePath(root: unknown, path: string): unknown {
   return current;
 }
 
+const MILESTONE_ARRAY_PATHS: ReadonlySet<string> = new Set(["criteria"]);
+
 export function registerGetPlanSectionTool(
   server: McpServer,
   bridge: Bridge,
@@ -99,7 +101,7 @@ export function registerGetPlanSectionTool(
           .boolean()
           .default(false)
           .describe(
-            "Flatten the selected object into addressable leaf paths with current values and JSON types. Arrays remain intact. On one ProjectionLab 5 event linked to Current Finances, paths marked syncedFrom take their value from the linked item, and plan writes to them are refused.",
+            "Flatten the selected object into addressable leaf paths with current values and JSON types. Arrays remain intact, except one milestone's criteria, listed by index (criteria.0.value). On one ProjectionLab 5 event linked to Current Finances, paths marked syncedFrom take their value from the linked item, and plan writes to them are refused.",
           ),
       },
       annotations: {
@@ -156,9 +158,15 @@ export function registerGetPlanSectionTool(
         }
 
         if (listPaths) {
+          // A milestone's criteria are listed by index, so each one's fields
+          // are addressable as criteria.<n>.<field>.
+          const expand =
+            section === "milestones" && eventIdentifier !== undefined && path === undefined
+              ? { expandArrayPaths: MILESTONE_ARRAY_PATHS }
+              : {};
           const listed = annotateAddressableValues(
             section,
-            listAddressableValues(sectionData),
+            listAddressableValues(sectionData, "", expand),
           );
           // On one linked event, mark the paths ProjectionLab copies from the
           // item the event links to; plan writes to them are refused.

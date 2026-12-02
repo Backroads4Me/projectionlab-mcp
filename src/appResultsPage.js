@@ -179,6 +179,54 @@ export async function appResultsRequest(request) {
     return isObject(metric) && isNumber(metric.total) ? metric.total : null;
   }
 
+  // A category's line items: its own events and those of its nested
+  // sections, as ProjectionLab's year breakdown lists them.
+  function categoryItems(category) {
+    const items = [];
+    const visit = (node) => {
+      if (!isObject(node)) return;
+      if (Array.isArray(node.events)) for (const event of node.events) if (isObject(event)) items.push(event);
+      if (isObject(node.sections)) for (const section of Object.values(node.sections)) visit(section);
+    };
+    visit(category);
+    return items;
+  }
+
+  // One requested per-year field:
+  // - a summary category key gives its total;
+  // - "category.selector" gives the category's line items whose id equals
+  //   the selector or starts with "selector:", or whose type equals it, and
+  //   "category.*" gives all of them, each as ProjectionLab lists it;
+  // - a row field, or a dotted path into one, gives its value.
+  function fieldValue(row, field) {
+    if (isObject(row.summary[field])) return metricTotal(row, field);
+    const dot = field.indexOf(".");
+    if (dot > 0 && isObject(row.summary[field.slice(0, dot)])) {
+      const selector = field.slice(dot + 1);
+      return categoryItems(row.summary[field.slice(0, dot)])
+        .filter(
+          (item) =>
+            selector === "*" ||
+            item.id === selector ||
+            (typeof item.id === "string" && item.id.startsWith(`${selector}:`)) ||
+            item.type === selector,
+        )
+        .map((item) => ({
+          id: typeof item.id === "string" ? item.id : null,
+          name: typeof item.name === "string" ? item.name : null,
+          type: typeof item.type === "string" ? item.type : null,
+          section: typeof item.section === "string" ? item.section : null,
+          amount: numberOrNull(item.amount),
+        }));
+    }
+    let value = row;
+    for (const part of field.split(".")) {
+      if (part === "summary" || !isObject(value) || !(part in value)) return null;
+      value = value[part];
+    }
+    return JSON.parse(JSON.stringify(value ?? null));
+  }
+
   function yearTable(run, options) {
     const rows = runRows(run);
     if (metricTotal(rows[0], "netWorth") === null) throw unavailable("projection net worth");
@@ -193,9 +241,7 @@ export async function appResultsRequest(request) {
         out.shortfall = numberOrNull(row.shortfall);
         for (const field of fields) {
           if (field in out) continue;
-          if (isObject(row.summary[field])) out[field] = metricTotal(row, field);
-          else if (field in row && field !== "summary") out[field] = JSON.parse(JSON.stringify(row[field] ?? null));
-          else out[field] = null;
+          out[field] = fieldValue(row, field);
         }
         return out;
       });

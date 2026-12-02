@@ -40,6 +40,13 @@ import { exportSections } from "../layout.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { planEventChangeSummary } from "../changeSummary.js";
 import {
+  accountGrowthNote,
+  applyEventPathChanges,
+  eventWriteRefusal,
+  planHousehold,
+  timingWriteRefusal,
+} from "../eventFields.js";
+import {
   baselinePlanId,
   eventLink,
   linkedFieldsError,
@@ -203,7 +210,7 @@ export function registerUpdatePlanEventTool(
           .record(z.string(), z.unknown())
           .optional()
           .describe(
-            'Preferred for nested fields. Dot-path to value map, e.g. { "taxHandling.withholding": "auto" }. Paths must exist and retain their current JSON types.',
+            'Preferred for nested fields. Dot-path to value map, e.g. { "taxHandling.withholding": "auto" }. Paths must exist and retain their current JSON types; an array index is a segment, criteria.0.value or criteria[0].value. Exceptions: the fields a type may add when absent: benchmarkAmount, advanceCreditPercent and householdSize on a health-care expense (see projectionlab://data-model).',
           ),
         confirm: z
           .boolean()
@@ -280,7 +287,7 @@ export function registerUpdatePlanEventTool(
           for (const path of Object.keys(pathChanges)) {
             assertMutableEventPath(path);
           }
-          const result = applyExistingPathChanges(
+          const result = applyEventPathChanges(
             event,
             pathChanges,
             EVENT_FIELD_CONTEXT,
@@ -293,6 +300,18 @@ export function registerUpdatePlanEventTool(
           patched = result.updated;
           changes = result.changes;
         }
+        const refusal = eventWriteRefusal(section, patched, Object.keys(changes));
+        if (refusal) throw refusal;
+        const timingRefusal = timingWriteRefusal(
+          patched,
+          Object.keys(changes),
+          planHousehold(plan, exportSections(data).currentFinances),
+          getEvents(plan.milestones)
+            .map((milestone) => (milestone as PlanObj).id)
+            .filter((id): id is string => typeof id === "string"),
+        );
+        if (timingRefusal) throw timingRefusal;
+        const growthNote = accountGrowthNote(section, plan, patched, Object.keys(changes));
 
         // ProjectionLab 5 copies some fields onto a linked event from the
         // item it links to, so a plan value written there would not stay.
@@ -341,6 +360,7 @@ export function registerUpdatePlanEventTool(
                   event: eventLabel(event),
                   changes: renderedChanges,
                   summary,
+                  ...(growthNote ? { note: growthNote } : {}),
                   warning:
                     Object.keys(changes).length === 0
                       ? "Patch matches the current event - nothing would change."
@@ -425,6 +445,7 @@ export function registerUpdatePlanEventTool(
                 event: eventLabel(patched),
                 changes: renderedChanges,
                 summary,
+                ...(growthNote ? { note: growthNote } : {}),
                 verified,
                 snapshotId: snapshot.id,
                 ...(verified

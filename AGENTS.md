@@ -113,6 +113,11 @@ checks on Node 20 for every pull request and push to `main`.
   and `projectionlab_find_in_app`.
 - `src/linkedFields.ts`: the plan event fields ProjectionLab 5 copies from a
   linked Current Finances item, which plan writes refuse to change.
+- `src/eventFields.ts`: event write rules shared by `update_plan_event` and
+  `add_plan_event`: the fields a type may add when absent (a health-care
+  expense's ACA fields), the refusals for values ProjectionLab cannot model
+  (ACA ranges, life expectancy timings), and the bond-share note on account
+  growth changes.
 - `src/planEventTemplates.ts`: the income and expense type templates, taken
   from ProjectionLab 5's type registries, that `add_plan_event` builds from.
 - `src/snapshot.ts`: pre-write snapshots + retention.

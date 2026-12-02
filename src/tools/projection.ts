@@ -76,6 +76,8 @@ interface ChanceOfSuccessRead extends Record<string, unknown> {
   completedTrials: number | null;
   totalTrials: number;
   runRevision: number | null;
+  dirty: boolean;
+  rerunRequired: boolean;
   gated: boolean;
   ran?: boolean;
   stale?: boolean;
@@ -139,6 +141,45 @@ function projectionSummary(read: ProjectionRead): string {
   parts.push(`The user is on ${read.route}.`);
   return parts.join(" ");
 }
+
+/**
+ * Why a completed Chance of Success run is out of date, most specific first:
+ * - "older-than-write": the run is no newer than the revision a confirmed
+ *   write reported (`afterRunRevision`), so it predates the write.
+ * - "older-than-run": the run is older than the revision a started run will
+ *   have (`runRevision`), so that run has not completed.
+ * - "rerun-required": ProjectionLab asks for a new run after a plan change.
+ * - "page-dirty": ProjectionLab marks the shown results as out of date, as it
+ *   does after a plan change and after a run that failed.
+ * null when the run is current.
+ */
+/** The revision the next completed run will have: ProjectionLab adds 1 to `runRevision` per completed run. */
+export function nextRunRevision(current: number | null): number | null {
+  return current === null ? null : current + 1;
+}
+
+export type StaleReason = "older-than-write" | "older-than-run" | "rerun-required" | "page-dirty";
+
+export function chanceOfSuccessStaleReason(
+  read: { runRevision: number | null; dirty: boolean; rerunRequired: boolean },
+  wait: { afterRunRevision?: number; runRevision?: number },
+): StaleReason | null {
+  const revision = read.runRevision;
+  if (wait.afterRunRevision !== undefined && (revision === null || revision <= wait.afterRunRevision)) {
+    return "older-than-write";
+  }
+  if (wait.runRevision !== undefined && (revision === null || revision < wait.runRevision)) return "older-than-run";
+  if (read.rerunRequired) return "rerun-required";
+  if (read.dirty) return "page-dirty";
+  return null;
+}
+
+const STALE_PHRASES: Record<StaleReason, string> = {
+  "older-than-write": "from a run that predates the plan change",
+  "older-than-run": "from an earlier run than the one requested, which has not completed",
+  "rerun-required": "from a run ProjectionLab marks as needing a re-run after a plan change",
+  "page-dirty": "from a run ProjectionLab marks as out of date",
+};
 
 /**
  * The milestones to return, by year. ProjectionLab marks the plan's own
@@ -244,8 +285,14 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
           .max(20)
           .optional()
           .describe(
-            "More per-year values: a chart metric key (for example investableAssets, netIncome, " +
-              "effectiveTaxRate, wr) gives its total; a row field (for example endingValues) gives its value.",
+            "More per-year values. A chart metric key (for example investableAssets, netIncome, " +
+              "effectiveTaxRate, wr) gives its total. \"category.selector\" gives that category's line items " +
+              "(id, name, type, section, amount) whose id is the selector or starts with \"selector:\", or whose " +
+              "type is the selector; \"category.*\" gives all of them. ACA and tax examples: subsidies.acaSubsidies " +
+              "(Premium Tax Credit), subsidies.acaMagi (ACA MAGI), subsidies.federalPovertyLevelPercent, " +
+              "taxableIncome.acaPremiumTaxCredit, income.rothConversions (Roth conversions), " +
+              "expenses.health-care. A row field or a dotted path into one (for example endingValues, " +
+              "filerVariables.total.irmaaMagi) gives its value.",
           ),
         allEvents: z
           .boolean()
@@ -352,10 +399,16 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         const state = await app<AppState>(bridge, "appState");
         requireActivePlan(state.activePlan, planId);
         if (state.monteCarlo.running) {
+          const next = nextRunRevision(state.monteCarlo.runRevision);
           throw new ProjectionLabError(
             "RUN_IN_PROGRESS",
-            "A Chance of Success run is already in progress.",
-            "Wait for it, then read it with projectionlab_get_chance_of_success.",
+            "A Chance of Success run is already in progress. ProjectionLab starts one on its own after a plan " +
+              "change while its Chance of Success screen is open." +
+              (next === null ? "" : ` That run will have run revision ${next} when it completes.`),
+            next === null
+              ? "Wait for it, then read it with projectionlab_get_chance_of_success."
+              : "Wait for it, then read it with projectionlab_get_chance_of_success, passing details.runRevision as runRevision.",
+            next === null ? undefined : { runRevision: next },
           );
         }
         await app(bridge, "openScreen", { screen: "chanceOfSuccess" });
@@ -377,16 +430,21 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
           const revision = now.monteCarlo.runRevision;
           const before = pressed.runRevisionBefore;
           if (now.monteCarlo.running || (revision !== null && (before === null || revision > before))) {
+            const runRevision = nextRunRevision(before);
             return text({
               source: "ProjectionLab",
               started: true,
               plan: now.activePlan,
               screen: now.route,
               totalTrials: now.monteCarlo.totalTrials,
+              ...(runRevision === null ? {} : { runRevision }),
               summary:
                 `ProjectionLab is running Chance of Success for "${now.activePlan.name}" ` +
                 `(${now.monteCarlo.totalTrials.toLocaleString("en-US")} trials). The user is on ${now.route}.`,
-              next: "call projectionlab_get_chance_of_success",
+              next:
+                runRevision === null
+                  ? "call projectionlab_get_chance_of_success"
+                  : `call projectionlab_get_chance_of_success with runRevision ${runRevision}`,
             });
           }
           if (Date.now() >= startDeadline) break;
@@ -412,16 +470,33 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         "starting one: progress while it runs; when done, ProjectionLab's Chance of Success figure, the " +
         "outcome counts, percentile bands of each chart metric (at the start, retirement, end of plan and " +
         "every tenth year, or a year range), the milestone table and the run's settings. `stale: true` means " +
-        "ProjectionLab marks the run as older than the plan. After a confirmed plan write, pass its " +
-        "`chanceOfSuccessRunRevision` as `afterRunRevision`. Changes nothing. Relay `summary` as written and " +
-        "attribute every figure to ProjectionLab.",
+        "the run is out of date and `staleReason` says why. To wait for a fresh run, pass exactly one of: " +
+        "`afterRunRevision`, set to the `chanceOfSuccessRunRevision` a confirmed write returned (the run must " +
+        "be newer than it), or `runRevision`, set to the `runRevision` projectionlab_run_chance_of_success or " +
+        "its RUN_IN_PROGRESS error returned (the run must have at least that revision). The return sequences " +
+        "come from the Random Sequences setting on the Chance of Success screen, which applies to every plan in " +
+        "the account (stored in settings.montecarlo.randomSeed, not in the plan): Automatic and " +
+        "Custom Seed use a fixed seed, so an unchanged plan gives the same result each run; New Sequences " +
+        "Each Run draws a new seed every run. Changes nothing. " +
+        "Relay `summary` as written and attribute every figure to ProjectionLab.",
       inputSchema: {
         planId: planIdArg,
         afterRunRevision: z
           .number()
           .int()
           .optional()
-          .describe("The `chanceOfSuccessRunRevision` a confirmed write returned; older runs come back stale."),
+          .describe(
+            "The `chanceOfSuccessRunRevision` a confirmed write returned, unchanged: a run no newer than it " +
+              "comes back stale. Do not add 1 to it.",
+          ),
+        runRevision: z
+          .number()
+          .int()
+          .optional()
+          .describe(
+            "The `runRevision` projectionlab_run_chance_of_success or its RUN_IN_PROGRESS error returned: a run " +
+              "older than it comes back stale. Not with afterRunRevision.",
+          ),
         metric: z.string().min(1).max(64).optional().describe("One chart metric (for example netWorth, wr) instead of all."),
         percentiles: z
           .array(z.string().min(1).max(20))
@@ -438,8 +513,15 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         openWorldHint: false,
       },
     },
-    async ({ planId, afterRunRevision, metric, percentiles, fromYear, toYear }) => {
+    async ({ planId, afterRunRevision, runRevision, metric, percentiles, fromYear, toYear }) => {
       try {
+        if (afterRunRevision !== undefined && runRevision !== undefined) {
+          throw new ProjectionLabError(
+            "INVALID_INPUT",
+            "Pass afterRunRevision or runRevision, not both.",
+            "Pass afterRunRevision after a confirmed write, or runRevision after projectionlab_run_chance_of_success.",
+          );
+        }
         const read = await app<ChanceOfSuccessRead>(bridge, "getMonteCarlo", {
           metric,
           percentiles,
@@ -484,22 +566,37 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
             next: "call projectionlab_run_chance_of_success when the user asks for a run",
           });
         }
-        const olderThanWrite =
-          afterRunRevision !== undefined && (read.runRevision === null || read.runRevision <= afterRunRevision);
-        const stale = read.stale === true || olderThanWrite;
-        const { plan, route, ...results } = read;
+        const staleReason = chanceOfSuccessStaleReason(read, { afterRunRevision, runRevision });
+        const stale = staleReason !== null;
+        // A started run that never reaches its revision, with nothing running and the results marked out of
+        // date, is most likely a run ProjectionLab could not complete: a failed run leaves runRevision
+        // unchanged and marks the results dirty. After a write alone the same marks are expected, since
+        // ProjectionLab does not rerun while its Chance of Success screen is closed.
+        const mayHaveFailed = staleReason === "older-than-run" && (read.dirty || read.rerunRequired);
+        const { plan, route, stale: _pageStale, ...results } = read;
         return text({
           source: "ProjectionLab",
           summary:
             `ProjectionLab says the chance of success for "${name}" is ${read.chanceOfSuccessPercent}% ` +
             `(${(read.trials ?? 0).toLocaleString("en-US")} trials)` +
-            (stale ? ", from a run older than the plan's latest change." : ".") +
+            (staleReason ? `, ${STALE_PHRASES[staleReason]}.` : ".") +
+            (mayHaveFailed
+              ? " No run is in progress, so the requested run may have failed; ProjectionLab's Chance of " +
+                "Success screen shows the reason when it does."
+              : "") +
             ` Currency figures are ${dollarsPhrase(read.dollars)}.`,
           plan,
           screen: route,
           ...results,
           stale,
-          ...(stale ? { next: "call projectionlab_run_chance_of_success when the user asks for a fresh run" } : {}),
+          ...(staleReason ? { staleReason } : {}),
+          ...(stale
+            ? {
+                next: mayHaveFailed
+                  ? "tell the user the run may have failed and ask them to check ProjectionLab's Chance of Success screen"
+                  : "call projectionlab_run_chance_of_success when the user asks for a fresh run",
+              }
+            : {}),
         });
       } catch (err) {
         return errorResult(err);

@@ -29,6 +29,8 @@ export interface PlError {
   error: ErrorCode;
   message: string;
   suggestion: string;
+  /** Values the caller can act on, such as the run revision to wait for. */
+  details?: Record<string, unknown>;
 }
 
 export class ProjectionLabError extends Error {
@@ -36,6 +38,7 @@ export class ProjectionLabError extends Error {
     public readonly code: ErrorCode,
     message: string,
     public readonly suggestion: string,
+    public readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "ProjectionLabError";
@@ -46,6 +49,7 @@ export class ProjectionLabError extends Error {
       error: this.code,
       message: this.message,
       suggestion: this.suggestion,
+      ...(this.details ? { details: this.details } : {}),
     };
   }
 }

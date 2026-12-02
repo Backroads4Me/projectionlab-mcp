@@ -389,3 +389,61 @@ test("update settings tool refuses while plan edits are off, before reading or w
     editAccess.value = "enabled";
   }
 });
+
+const flexVariables = () => ({
+  flexSpending: { enabled: true, scope: "discretionary", interpolation: "none", points: [{ x: -20, y: -30 }] },
+});
+
+test("flexSpending.points takes sorted signed rules", () => {
+  const rules = [{ x: -40, y: -50 }, { x: -20, y: -30 }, { x: 25, y: 10 }];
+  const { updated } = applyPlanSettingChanges(flexVariables(), { "flexSpending.points": rules }, "variables");
+  assert.deepEqual(updated.flexSpending.points, rules);
+});
+
+test("flexSpending.points refuses rules ProjectionLab's editor could not store", () => {
+  const cases = [
+    [[], /non-empty/],
+    [[{ x: -20 }], /\[0\]\.y must be a number/],
+    [[{ x: -20, y: "-30" }], /\[0\]\.y must be a number/],
+    [[{ x: -120, y: -30 }], /from -100 to 10000/],
+    [[{ x: -20, y: -30 }, { x: -40, y: -50 }], /sorted by x/],
+    [[{ x: -20, y: -30 }, { x: -20, y: -40 }], /repeats x -20/],
+    [[[-20, -30]], /must be an \{ x, y \} object/],
+  ];
+  for (const [points, pattern] of cases) {
+    assert.throws(
+      () => applyPlanSettingChanges(flexVariables(), { "flexSpending.points": points }, "variables"),
+      (err) => err.code === "INVALID_INPUT" && pattern.test(err.message),
+      JSON.stringify(points),
+    );
+  }
+});
+
+test("an indexed write into flexSpending.points is checked against the whole array", () => {
+  const variables = flexVariables();
+  variables.flexSpending.points.push({ x: -10, y: -10 });
+  assert.throws(
+    () => applyPlanSettingChanges(variables, { "flexSpending.points.0.x": -5 }, "variables"),
+    /sorted by x/,
+  );
+});
+
+test("the data model describes each flexSpending field with a UI label", async () => {
+  const { DATA_MODEL_V5_GROUPS } = await import("../dist/dataModel.js");
+  const fields = DATA_MODEL_V5_GROUPS.find((group) => group.scope === "variables").fields;
+  for (const path of ["enabled", "scope", "interpolation", "points", "start", "end"]) {
+    const field = fields[`flexSpending.${path}`];
+    assert.ok(field?.description, path);
+    assert.ok(field.uiLabel, path);
+  }
+  assert.deepEqual(fields["flexSpending.scope"].allowedValues, ["discretionary", "all"]);
+  assert.deepEqual(fields["flexSpending.interpolation"].allowedValues, ["none", "linear"]);
+});
+
+test("a bracketed flexSpending point path is validated like a dotted one", () => {
+  const original = { flexSpending: { enabled: true, points: [{ x: -30, y: -40 }, { x: -20, y: -30 }] } };
+  assert.throws(
+    () => applyPlanSettingChanges(original, { "flexSpending.points[0].x": 5 }, "variables"),
+    /sorted|ascending/,
+  );
+});

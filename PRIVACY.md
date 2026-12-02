@@ -51,9 +51,12 @@ The extension does not read your browsing history, does not access any site
 other than `https://app.projectionlab.com` and, only if you allow it on the
 options page, `https://ea.projectionlab.com`, and does not read the content of
 ProjectionLab pages beyond what the local server asks for: Plugin API results,
-and the projection and Chance of Success results ProjectionLab has computed for
-the plan open in the tab. To have those results computed, it can open the plan
-overview or Chance of Success screen and press Run there, as you would.
+and data-addressed slices of ProjectionLab's projection, Chance of Success, and
+comparison stores (from a fixed allowlist bundled in the extension, with
+secret-named fields dropped and free-account Chance of Success figures withheld
+in the page) for the plan open in the tab. To have those results computed, it
+can open the plan overview or Chance of Success screen and press Run there, as
+you would.
 
 ## Where your data goes after the local server
 

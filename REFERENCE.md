@@ -127,7 +127,7 @@ The server starts without `PL_API_KEY` so it can tell the agent what is missing;
 | `projectionlab_restore_settings` | Replace Settings with the supplied data | Yes |
 | `projectionlab_rollback` | Roll back to a previous snapshot | Yes |
 
-The three results tools need extension 1.5.0 or newer, or a snippet from the current `projectionlab_get_bootstrap`; an older extension gets `EXECUTOR_OUTDATED`, and every other tool works with 1.3.0 and later.
+The three results tools need extension 1.5.0 or newer, or a snippet from the current `projectionlab_get_bootstrap`; an older extension gets `EXECUTOR_OUTDATED`, and every other tool works with 1.3.0 and later. Extensions with `storeReads` read raw store slices via `readStores` and let the server interpret all results fields; 1.5.x extensions continue working via the legacy results methods.
 
 ## Resources
 

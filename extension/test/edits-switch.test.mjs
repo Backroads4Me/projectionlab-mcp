@@ -51,3 +51,9 @@ test("the background checks the switch from storage before running a request in 
   assert.match(options, /browser\.storage\.local\.set\(\{ allowEdits: elements\.allowEdits\.checked \}\)/);
   assert.match(options, /allowEdits: false,/, "the switch defaults to off");
 });
+
+test("background routes readStores, openScreen, and startMonteCarlo to storeReaderRequest", async () => {
+  const source = await readFile(new URL("../src/background.js", import.meta.url), "utf8");
+  assert.match(source, /import \{ storeReaderRequest \} from "\.\.\/\.\.\/src\/storeReader\.js"/);
+  assert.match(source, /STORE_READER_METHODS\.includes\(request\.method\)\s*\?\s*storeReaderRequest\s*:\s*APP_METHODS\.includes\(request\.method\)\s*\?\s*appResultsRequest\s*:\s*executePageRequest/);
+});

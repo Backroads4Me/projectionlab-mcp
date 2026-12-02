@@ -333,7 +333,10 @@ tab. None needs "Enable agent plan edits", because none changes the plan.
 - `projectionlab_run_chance_of_success` presses Run (or Re-run) on the Chance
   of Success screen, as the user would, and returns once the run has started,
   leaving the user on that screen. A new run replaces the previous results, so
-  start one only when the user asks.
+  start one only when the user asks. Its result carries the new run's
+  `runRevision`; a `RUN_IN_PROGRESS` error carries it in `details` when
+  ProjectionLab is already running one, often the run it starts by itself
+  after a plan change.
 - `projectionlab_get_chance_of_success` reads the latest run without starting
   one: progress while it runs (call again while `running: true`), then the
   chance of success, the outcome counts, percentile bands for each chart
@@ -346,10 +349,20 @@ Using them:
 - Figures are in the units the user's charts show: `dollars` is `today` or
   `future`.
 - After a confirmed write, pass its `projection` to
-  `projectionlab_get_projection` as `afterProjection`, and its
-  `chanceOfSuccessRunRevision` to `projectionlab_get_chance_of_success` as
-  `afterRunRevision`, so the results reflect the change. A Chance of Success
-  run older than the change comes back `stale: true`; offer a new run.
+  `projectionlab_get_projection` as `afterProjection`, so the results reflect
+  the change. For Chance of Success, pass the `runRevision` of the run you
+  started (or of `RUN_IN_PROGRESS`) as `runRevision`; without one, pass the
+  write's `chanceOfSuccessRunRevision` unchanged as `afterRunRevision`. Pass
+  one, never both, and never add 1. A result older than that comes back
+  `stale: true` with `staleReason` (`older-than-write`, `older-than-run`,
+  `rerun-required` or `page-dirty`); offer a new run, and say so when the
+  summary says the run may have failed.
+- `fields` on `projectionlab_get_projection` reads more of ProjectionLab's
+  yearly results: a summary category total (`taxes`), one category's line
+  items by `category.selector` (`subsidies.acaSubsidies`,
+  `taxableIncome.acaPremiumTaxCredit`, `expenses.health-care`, or
+  `category.*` for all), or a dotted row path
+  (`filerVariables.total.irmaaMagi`).
 - `gated: true` means the account does not have all of ProjectionLab's
   features; no figures are returned, and the user reads what their account
   shows in the app.
@@ -601,7 +614,16 @@ Every tool below also takes `confirm` (default `false`, a dry run).
 Prefer the targeted tools: they change only the paths given and keep sibling
 values intact. Paths must already exist and keep their JSON type; get them from
 the matching read tool (`get_plan_settings`, `get_plan_section` with
-`listPaths: true`, or `get_current_finances` with `listPaths: true`). The
+`listPaths: true`, or `get_current_finances` with `listPaths: true`). An
+array index is a path segment, `criteria.0.value` or `criteria[0].value`;
+one milestone's `listPaths` lists its criteria by index. The exceptions that
+may be added when absent are a health-care expense's ACA fields
+(`benchmarkAmount`, the monthly benchmark premium, required with
+`healthcareType: "aca"`; `advanceCreditPercent`; `householdSize`). An event
+`start` or `end` at a life expectancy is written whole:
+`{ "type": "lifeExpectancy", "personId": "<id>" }` or
+`{ "type": "lastLifeExpectancy", "personIds": ["<id>", "<id>"] }`, two
+different household person ids in ascending order. The
 older `patch` (events) and `data` (accounts) inputs merge top-level fields
 only; existing fields keep their JSON type and are validated like
 `pathChanges`, and new fields must be plain, non-secret names. Supply
@@ -615,6 +637,22 @@ current container shape - an array for milestones, an object with an `events`
 array for event sections, an object for `variables`, `montecarlo` and
 `withdrawalStrategy` - or it is refused with `INVALID_INPUT`, dry runs
 included.
+
+`projectionlab_add_plan_event` builds the item from ProjectionLab's own
+template for its type; the dry run's `summary` lists the template values it
+applies, marked "(default)", so the user can see them before confirming.
+
+Flexible Spending rules (Optimize > Flexible Spending) are
+`variables.flexSpending.points`, an array of `{ x, y }`: x is the market
+change from the all-time high, y the spending change, both signed
+percentage points ("down 20%, decrease 30%" is `{ "x": -20, "y": -30 }`).
+Write the whole array, sorted by x with no repeated x; each value stays
+from -100 to 10000.
+
+A change to an account event's growth or dividend settings comes back with
+a `note`: ProjectionLab applies them to the account's stock share only, and
+the bond share follows the plan's bond rates, so check the effect with
+`projectionlab_get_projection`.
 
 To explore a what-if without touching the original, clone the plan first and
 patch the copy.

@@ -12,13 +12,16 @@ import { ProjectionLabError } from "./errors.js";
  *   stored-value test.
  * - "export-shape": the field and its value type appear in a ProjectionLab 5
  *   export; its meaning is not yet confirmed by a stored-value test.
+ * - "app-code": read from ProjectionLab 5.0.0's shipped app code (its field
+ *   registries, forms and simulation engine); not yet confirmed by a
+ *   stored-value test.
  * Only fields confirmed against ProjectionLab 5.0.0, or plan settings
  * confirmed against ProjectionLab 4.6.0 and carried as export-shape, are
  * listed; fields known from names alone are left out entirely.
  */
 export const DATA_MODEL_V5_PROJECTIONLAB_VERSION = "5.0.0";
 
-export type DataModelEvidence = "observed" | "ui-label" | "export-shape";
+export type DataModelEvidence = "observed" | "ui-label" | "export-shape" | "app-code";
 
 export interface DataModelField {
   description: string;
@@ -49,6 +52,15 @@ const PCT = "percentage points";
 const FRAC = "decimal fraction";
 const DOLLARS = "dollars";
 const YEARS = "years";
+
+// Life expectancy timing shapes, from ProjectionLab 5.0.0's time-binding
+// constructors (app-code).
+const TIMING_NOTE =
+  'The life expectancy types carry people, not a value: { "type": "lifeExpectancy", "personId": <id> } ' +
+  'and { "type": "lastLifeExpectancy", "personIds": [<id>, <id>] }, the later of two people\'s life ' +
+  "expectancies, with the two ids different and in ascending order. Ids are household.people.*.id of " +
+  "the plan's household (Current Finances, or the plan's own Starting Conditions when it is custom); " +
+  "lastLifeExpectancy needs two people. Either may carry modifier. Write the whole start or end object.";
 
 // Plan settings groups as confirmed against ProjectionLab 4.6.0. ProjectionLab
 // 5 stores the same fields; DATA_MODEL_V5_GROUPS carries them as
@@ -621,6 +633,45 @@ const VARIABLES_V5_GROUP: DataModelGroup = {
         "Array of { x, y } points: x is the plan year (1 is the current plan year) and y is a percentage (0-100). " +
         "ProjectionLab keeps the last point on the plan's final year. When a change of year alignment shortens the plan, the app moves that point to the new final year; when the plan lengthens again, it adds a point at the new final year and keeps the moved one.",
     },
+    "flexSpending.enabled": {
+      description: "When true, the plan's Flexible Spending rules scale spending with market performance.",
+      evidence: "observed",
+      note:
+        'The None / Flexible toggle: None stores false, Flexible stores true. Flexible Spending is a premium feature. It applies in every simulation ProjectionLab runs, the projection and each Chance of Success trial alike.',
+    },
+    "flexSpending.scope": {
+      description: "Which spending the rules flex.",
+      allowedValues: ["discretionary", "all"],
+      evidence: "observed",
+      note:
+        '"discretionary" is Discretionary Spending, "Flex discretionary spending only." (observed). "all" is All Spending, "Flex all spending except taxes, debt payments, real asset insurance, and HOA fees." (app code).',
+    },
+    "flexSpending.interpolation": {
+      description: "How spending changes between rules.",
+      allowedValues: ["none", "linear"],
+      evidence: "observed",
+      note:
+        '"none" is Step, "Apply rules only when the threshold is met." (observed). "linear" is Linear, "Interpolate between rules." (app code).',
+    },
+    "flexSpending.points": {
+      description:
+        "The rules, as an array of { x, y } points. x is the market change from the return index's prior all-time high; y is the spending response.",
+      units: PCT,
+      evidence: "observed",
+      note:
+        'Both are signed percentage points. Negative x is "Down from ATH", positive "Up from ATH"; negative y is "Decrease Spending", positive "Increase Spending". The rule "When performance is down 20% from ATH, flex discretionary spending, decrease 30%" stores { "x": -20, "y": -30 }, the default rule. The app keeps x and y each from -100 to 10000 and the points sorted by x, and adds an implicit { "x": 0, "y": 0 }, so performance at the all-time high leaves spending unchanged. Writes are refused unless points is a non-empty array of finite { x, y } numbers in those ranges, sorted by x with no repeated x.',
+    },
+    "flexSpending.start": {
+      description: "Start of the Time Range the rules apply in, a timing reference like an event's start.",
+      evidence: "app-code",
+      note:
+        'Stored only while the Time Range switch is on, as { "type": "keyword", "value": "beforeCurrentYear" } by default; with the switch off ("Flex spending will apply throughout the entire plan.") the export has neither start nor end. The range applies only when both start and end are set. Turn the switch on in ProjectionLab before changing it here.',
+    },
+    "flexSpending.end": {
+      description: "End of the Time Range the rules apply in, a timing reference like an event's end.",
+      evidence: "app-code",
+      note: 'Stored only while the Time Range switch is on, as { "type": "keyword", "value": "endOfPlan", "modifier": "include" } by default.',
+    },
     "alignment.type": {
       description:
         "This plan's own year alignment. null or absent means the plan follows the account's settings plan.alignment.",
@@ -1153,6 +1204,7 @@ export const DATA_MODEL_V5_GROUPS: readonly DataModelGroup[] = [
       "start.type": {
         description: "Timing reference mode for when the income event begins.",
         allowedValues: ["date", "year", "age", "milestone", "lifeExpectancy", "lastLifeExpectancy", "keyword"],
+        note: TIMING_NOTE,
         evidence: "export-shape",
       },
       "start.value": {
@@ -1166,6 +1218,7 @@ export const DATA_MODEL_V5_GROUPS: readonly DataModelGroup[] = [
       "end.type": {
         description: "Timing reference mode for when the income event ends.",
         allowedValues: ["date", "year", "age", "milestone", "lifeExpectancy", "lastLifeExpectancy", "keyword"],
+        note: TIMING_NOTE,
         evidence: "export-shape",
       },
       "end.value": {
@@ -1290,6 +1343,7 @@ export const DATA_MODEL_V5_GROUPS: readonly DataModelGroup[] = [
       "start.type": {
         description: "Timing reference mode for when the expense event begins.",
         allowedValues: ["date", "year", "age", "milestone", "lifeExpectancy", "lastLifeExpectancy", "keyword"],
+        note: TIMING_NOTE,
         evidence: "export-shape",
       },
       "start.value": {
@@ -1303,6 +1357,7 @@ export const DATA_MODEL_V5_GROUPS: readonly DataModelGroup[] = [
       "end.type": {
         description: "Timing reference mode for when the expense event ends.",
         allowedValues: ["date", "year", "age", "milestone", "lifeExpectancy", "lastLifeExpectancy", "keyword"],
+        note: TIMING_NOTE,
         evidence: "export-shape",
       },
       "end.value": {
@@ -1326,6 +1381,29 @@ export const DATA_MODEL_V5_GROUPS: readonly DataModelGroup[] = [
         evidence: "observed",
         note:
           'Labelled Healthcare Type. Offered as Standard, "Regular healthcare expense with no special tax treatment.", and ACA Marketplace, "ACA marketplace plan, with estimated Premium Tax Credit subsidy." The control is offered only on a US plan. The Auto and Manual deductibility selector is a derived chip, not a stored field: taxDeductible is the stored value.',
+      },
+      benchmarkAmount: {
+        description:
+          "Monthly premium of the benchmark plan (the second-lowest-cost Silver plan, SLCSP) that ProjectionLab uses to estimate the ACA Premium Tax Credit.",
+        units: "dollars per month",
+        enabledBy: "healthcareType",
+        evidence: "observed",
+        note:
+          'Used only when healthcareType is "aca". Monthly whatever the expense\'s frequency: the engine multiplies it by 12. The expense amount is the full, unsubsidized premium; ProjectionLab computes the credit from the benchmark. No default: absent or 0, the run shows "ACA marketplace expenses require a benchmark premium" and computes no credit. The health-care type template does not include it, so ProjectionLab stores it only once it is entered; it may be added to a health-care expense that lacks it.',
+      },
+      advanceCreditPercent: {
+        description:
+          "Share of the estimated Premium Tax Credit paid in advance during the year; the rest is settled on the next year's tax return.",
+        units: PCT,
+        enabledBy: "healthcareType",
+        evidence: "app-code",
+        note: 'Used only when healthcareType is "aca". 0 to 100; ProjectionLab treats absent as 100. May be added to a health-care expense that lacks it.',
+      },
+      householdSize: {
+        description: "Household size for the ACA federal poverty level calculation.",
+        enabledBy: "healthcareType",
+        evidence: "app-code",
+        note: 'Used only when healthcareType is "aca". Absent, ProjectionLab derives the size from the plan\'s household. May be added to a health-care expense that lacks it.',
       },
       taxDeductible: {
         description: "When true, the expense reduces taxable income.",
@@ -1568,6 +1646,7 @@ const MC_DATA = "Chance of Success > Data Sources";
 const TEXTBOOK = "Optimize > Drawdown Strategy > Textbook Withdrawals";
 const strategyAt = (name: string) => `${TEXTBOOK}, Strategy "${name}"`;
 const INCOME = "Plan > income event";
+const FLEX = "Optimize > Flexible Spending";
 const EXPENSE = "Plan > expense event";
 const DETAILS = "Net Worth > account or asset > Details (also the Details tab in the plan)";
 const ACCOUNT_PLAN = "Plan > Accounts > account > Plan";
@@ -1591,6 +1670,15 @@ export const UI_LABELS_V5: Readonly<
     bondInvestmentReturn: ["Bond Growth Rate", `${RATES} (Fixed mode)`],
     bondDividendRate: ["Bond Yield", `${RATES} (Fixed mode)`],
     benefitColaModifier: ["Benefit COLA Modifier", RATES],
+    "flexSpending.enabled": ["Flexible Spending (None / Flexible)", FLEX],
+    "flexSpending.scope": ["Scope (Discretionary Spending / All Spending)", FLEX],
+    "flexSpending.interpolation": ["Interpolation (Step / Linear)", FLEX],
+    "flexSpending.points": [
+      "Rules: When performance is [Up/Down from ATH] [Market Change], flex [scope] [Increase/Decrease Spending] [Spending Response]",
+      `${FLEX} (Add rule adds a point)`,
+    ],
+    "flexSpending.start": ["Time Range: start", `${FLEX} (Time Range switch on)`],
+    "flexSpending.end": ["Time Range: end", `${FLEX} (Time Range switch on)`],
     startYear: ["Start Year", `${RATES} (Historical mode)`],
     loopYear: ["Loopback Year", `${RATES} (Historical mode)`],
     "dividendSettings.composition.qualifiedPercent": [
@@ -1672,6 +1760,9 @@ export const UI_LABELS_V5: Readonly<
     owner: ["Spender", EXPENSE],
     spendingType: ["Spending Type", `${EXPENSE} > Flexibility`],
     healthcareType: ["Healthcare Type", `${EXPENSE} (health care)`],
+    benchmarkAmount: ["Benchmark Premium", `${EXPENSE} (health care, ACA Marketplace; help title "SLCSP Benchmark Premium")`],
+    advanceCreditPercent: ["Advance Credit", `${EXPENSE} (health care, ACA Marketplace)`],
+    householdSize: ["Household Size", `${EXPENSE} (health care, ACA Marketplace)`],
     taxDeductible: ["Tax-Deductible", EXPENSE],
     fundWithAccounts: ["Funding Source", `${EXPENSE} > Pay From`],
     repeat: ["Recurrence", `${EXPENSE} (More Options > Advanced Options on)`],

@@ -86,9 +86,13 @@ an input balance sheet, not an outcome. Mutation before/after values verify that
 the requested input changed; they do not measure its financial impact. Read
 both outcomes from ProjectionLab after a change: projectionlab_get_projection
 (passing the write's \`projection\` as \`afterProjection\`) for ending net
-worth, and projectionlab_get_chance_of_success (passing the write's
-\`chanceOfSuccessRunRevision\` as \`afterRunRevision\`) for a run the user has
-started or asked you to start with projectionlab_run_chance_of_success.
+worth, and projectionlab_get_chance_of_success for a run the user has started
+or asked you to start with projectionlab_run_chance_of_success. Pass that
+run's \`runRevision\` (from the run result, or from \`details\` of a
+RUN_IN_PROGRESS error) as \`runRevision\`; without a run result, pass the
+write's \`chanceOfSuccessRunRevision\` unchanged as \`afterRunRevision\`.
+Pass one of the two, never both, and never add 1 yourself. A result that is
+not fresh names why in \`staleReason\`.
 
 ## Account tax vocabulary
 
@@ -238,7 +242,11 @@ ProjectionLab's wording.
   https://projectionlab.com/help/set-account-growth-dividends-and-fees - a
   custom rate covers the account's stock portion while its bond portion keeps
   following the plan's bond rates, unless its bond share is set to 0%. A custom
-  rate can stay fixed or move with the Chance of Success trials.
+  rate can stay fixed or move with the Chance of Success trials. Without its
+  own bond setting, an account's bond share comes from the plan's Bond
+  Placement: spread evenly, or filled in account order (Prioritize Accounts),
+  which can leave an early account all bonds so its growth setting has no
+  effect. projectionlab_update_plan_event notes this on a growth change.
 - **Schedule a manual Roth conversion** [accounts: the event's rothConversions]
   https://projectionlab.com/help/schedule-a-manual-roth-conversion - set
   conversion amounts and years on one retirement account instead of following a
@@ -270,19 +278,31 @@ ProjectionLab's wording.
 - **Add expenses to your plan** [expenses: spendingType, healthcareType, taxDeductible, fundWithAccounts]
   https://projectionlab.com/help/adding-expenses-to-your-plan - everyday and
   later spending, essential versus discretionary, and which account pays.
-- **Plan for ACA Marketplace coverage** [expenses: healthcareType aca]
+- **Plan for ACA Marketplace coverage** [expenses: healthcareType aca, benchmarkAmount, advanceCreditPercent, householdSize]
   https://projectionlab.com/help/plan-for-aca-marketplace-coverage - the full
-  premium, the Premium Tax Credit, and the years you expect coverage.
+  premium, the Premium Tax Credit, and the years you expect coverage. The
+  expense amount is the full premium; benchmarkAmount is the monthly
+  second-lowest-cost Silver premium the credit is figured from, and without it
+  ProjectionLab warns and models no credit. advanceCreditPercent (0-100,
+  default 100) is the share of the credit paid in advance; householdSize,
+  when absent, follows the plan's household. Read the yearly credit with
+  projectionlab_get_projection fields subsidies.acaSubsidies,
+  subsidies.acaMagi and taxableIncome.acaPremiumTaxCredit.
 - **Plan for Medicare costs** [expenses: healthcareType]
   https://projectionlab.com/help/medicare-costs - the Medicare expense each
   adult carries from 65, with coverage and premium choices.
 - **Plan charitable giving during your lifetime** [expenses]
   https://projectionlab.com/help/plan-charitable-giving-during-your-lifetime -
   gifts entered as expenses; giving from the estate is a separate setting.
-- **Set up Flexible Spending** [expenses: spendingType; the rule runs in the app]
+- **Set up Flexible Spending** [expenses: spendingType; variables: flexSpending]
   https://projectionlab.com/help/flex-spending - spending rules keyed to how the
   portfolio sits against its previous high, scoped to all spending or to
-  discretionary spending only.
+  discretionary spending only. Each rule is a point { x, y } in
+  variables.flexSpending.points: x is the market change from the all-time
+  high and y the spending change, both signed percentage points, so "down
+  20%, decrease 30%" is { "x": -20, "y": -30 }. The rules apply in the
+  projection and in every Chance of Success trial; Step (interpolation
+  "none") applies a rule once its threshold is met, Linear interpolates.
 
 ### Plan priorities (Flows) [priorities]
 
@@ -325,7 +345,12 @@ ProjectionLab's wording.
 - **Use milestones to time changes in your plan** [milestones: criteria]
   https://projectionlab.com/help/manage-milestones - lifecycle markers triggered
   by age, date, year, or balance; other events anchor their start and end to
-  them. Retirement and Life Expectancy cannot be deleted.
+  them. Retirement and Life Expectancy cannot be deleted. An event timed to a
+  life expectancy stores people, not a milestone id: { "type":
+  "lifeExpectancy", "personId" } or { "type": "lastLifeExpectancy",
+  "personIds": [a, b] } with two different household person ids in ascending
+  order. A milestone's criteria are addressable by index, criteria.0.value
+  or criteria[0].value.
 - **Use Life Map to see your plan's milestones** [milestones; the timeline is app only]
   https://projectionlab.com/help/use-life-map - the milestones on one timeline,
   with how long each chapter of the plan runs.
@@ -393,7 +418,11 @@ ProjectionLab's wording.
 
 - **Run Chance of Success** [montecarlo: trials, sampling, mode, trialMetric]
   https://projectionlab.com/help/run-chance-of-success - run the trials, choose
-  the market data, and choose how trials are drawn and scored.
+  the market data, and choose how trials are drawn and scored. The Random
+  Sequences control there is account-wide, stored in the settings document as
+  montecarlo.randomSeed: absent (Automatic) follows the profile, so repeated
+  runs of an unchanged plan match; a number is a Custom Seed; false draws New
+  Sequences Each Run, so results move between runs with no plan change.
 - **Why Chance of Success can differ from your Plan** [montecarlo; results are app only]
   https://projectionlab.com/help/plan-vs-chance-of-success - the Plan tab is one
   fixed path at fixed growth; Chance of Success runs many trials over historical

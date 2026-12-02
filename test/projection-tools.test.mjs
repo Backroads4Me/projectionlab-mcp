@@ -199,7 +199,8 @@ test("run_chance_of_success retries while the Run button mounts, then reports th
   assert.equal(result.source, "ProjectionLab");
   assert.equal(result.totalTrials, 500);
   assert.equal(presses, 3);
-  assert.match(result.next, /projectionlab_get_chance_of_success/);
+  assert.equal(result.runRevision, 3);
+  assert.match(result.next, /projectionlab_get_chance_of_success with runRevision 3/);
 });
 
 test("run_chance_of_success refuses while a run is in progress", async () => {
@@ -207,7 +208,10 @@ test("run_chance_of_success refuses while a run is in progress", async () => {
     appState: () => appState({ monteCarlo: { ...appState().monteCarlo, running: true } }),
   });
   const result = await register(bridge).get("projectionlab_run_chance_of_success")({});
-  assert.equal(parse(result).error, "RUN_IN_PROGRESS");
+  const error = parse(result);
+  assert.equal(error.error, "RUN_IN_PROGRESS");
+  assert.deepEqual(error.details, { runRevision: 3 });
+  assert.match(error.message, /run revision 3/);
   assert.deepEqual(bridge.calls.map((call) => call.method), ["appState"]);
 });
 
@@ -244,13 +248,56 @@ test("get_chance_of_success reads a finished run in ProjectionLab's words", asyn
   assert.match(result.summary, /future dollars/);
 });
 
-test("a run no newer than afterRunRevision comes back stale", async () => {
+test("a run no newer than afterRunRevision comes back stale, older than the write", async () => {
   const tools = register(scripted({ getMonteCarlo: () => finished }));
   const stale = parse(await tools.get("projectionlab_get_chance_of_success")({ afterRunRevision: 3 }));
   assert.equal(stale.stale, true);
+  assert.equal(stale.staleReason, "older-than-write");
+  assert.match(stale.summary, /predates the plan change/);
   assert.match(stale.next, /run_chance_of_success/);
   const fresh = parse(await tools.get("projectionlab_get_chance_of_success")({ afterRunRevision: 2 }));
   assert.equal(fresh.stale, false);
+  assert.equal(fresh.staleReason, undefined);
+});
+
+test("runRevision accepts a run with exactly that revision", async () => {
+  const tools = register(scripted({ getMonteCarlo: () => finished }));
+  const fresh = parse(await tools.get("projectionlab_get_chance_of_success")({ runRevision: 3 }));
+  assert.equal(fresh.stale, false);
+  const older = parse(await tools.get("projectionlab_get_chance_of_success")({ runRevision: 4 }));
+  assert.equal(older.staleReason, "older-than-run");
+});
+
+test("afterRunRevision and runRevision together are refused", async () => {
+  const bridge = scripted({ getMonteCarlo: () => finished });
+  const result = parse(
+    await register(bridge).get("projectionlab_get_chance_of_success")({ afterRunRevision: 2, runRevision: 3 }),
+  );
+  assert.equal(result.error, "INVALID_INPUT");
+  assert.equal(bridge.calls.length, 0);
+});
+
+test("staleReason names what ProjectionLab marks", async () => {
+  const read = (overrides) =>
+    register(scripted({ getMonteCarlo: () => ({ ...finished, ...overrides }) })).get(
+      "projectionlab_get_chance_of_success",
+    )({});
+  const rerun = parse(await read({ rerunRequired: true, dirty: true, stale: true }));
+  assert.equal(rerun.staleReason, "rerun-required");
+  const dirty = parse(await read({ dirty: true, stale: true }));
+  assert.equal(dirty.staleReason, "page-dirty");
+  assert.equal(dirty.stale, true);
+});
+
+test("a requested run that never arrived, on dirty results, may have failed", async () => {
+  const result = parse(
+    await register(scripted({ getMonteCarlo: () => ({ ...finished, dirty: true, stale: true }) })).get(
+      "projectionlab_get_chance_of_success",
+    )({ runRevision: 4 }),
+  );
+  assert.equal(result.staleReason, "older-than-run");
+  assert.match(result.summary, /may have failed/);
+  assert.match(result.next, /may have failed/);
 });
 
 test("get_chance_of_success reports progress, no run, and a gated account", async () => {

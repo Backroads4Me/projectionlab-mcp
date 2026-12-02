@@ -284,3 +284,19 @@ test("remove refuses an unknown event", async () => {
   assert.equal(result.isError, true);
   assert.match(result.content[0].text, /Available events: Salary/);
 });
+
+test("the add dry run summary lists the type's defaults the caller left alone", async () => {
+  const { add } = setup();
+  const { body } = await add({
+    section: "expenses",
+    type: "vacation",
+    name: "Trip",
+    amount: 4000,
+    pathChanges: { spendingType: "essential" },
+  });
+  assert.match(body.summary, /Spending Type: .*essential/i);
+  assert.doesNotMatch(body.summary, /Spending Type: .*\(default\)/);
+  assert.match(body.summary, /\(default\)/);
+  assert.match(body.summary, /Recurrence: .*\(default\)/);
+  assert.doesNotMatch(body.summary, /Icon/i);
+});

@@ -11,7 +11,6 @@ import {
 import { toJson } from "../json.js";
 import { log } from "../logger.js";
 import {
-  applyExistingPathChanges,
   findPathChangeMismatches,
   listAddressableValues,
   type PathValueChange,
@@ -28,6 +27,7 @@ import {
 import { exportSections } from "../layout.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { planEventAddSummary } from "../changeSummary.js";
+import { applyEventPathChanges, eventWriteRefusal } from "../eventFields.js";
 import {
   ADDABLE_EVENT_SECTIONS,
   PLAN_EVENT_TEMPLATES,
@@ -143,6 +143,20 @@ function assertSupportedType(section: AddableEventSection, type: string): void {
   );
 }
 
+// Fields the summary shows elsewhere or that only identify the item.
+const SHOWN_ELSEWHERE = new Set(["id", "kind", "type", "name", "icon", "amount", "frequency", "start", "end"]);
+
+/** The template's values the caller left as they are, by path. */
+function templateDefaults(event: PlanObj, set: Record<string, unknown>): Record<string, unknown> {
+  const defaults: Record<string, unknown> = {};
+  for (const { path, value } of listAddressableValues(event)) {
+    if (SHOWN_ELSEWHERE.has(path.split(".")[0])) continue;
+    if (Object.keys(set).some((changed) => path === changed || path.startsWith(`${changed}.`))) continue;
+    defaults[path] = value;
+  }
+  return defaults;
+}
+
 function assertAllowedPaths(pathChanges: Record<string, unknown>): void {
   for (const path of Object.keys(pathChanges)) {
     const root = path.split(".")[0];
@@ -194,7 +208,8 @@ export function registerAddPlanEventTool(
         "defaults for the chosen type, the way the app's Add button builds one. " +
         "Set name, amount, start and end directly; other fields of the type (such as " +
         "frequency or spendingType) through pathChanges, which can change only fields the " +
-        "type already has. Accounts, assets and priorities link to Current Finances items " +
+        "type already has, plus benchmarkAmount, advanceCreditPercent and householdSize on a " +
+        "health-care expense; an ACA Marketplace one (healthcareType \"aca\") needs benchmarkAmount. Accounts, assets and priorities link to Current Finances items " +
         "and are not added here; add those in ProjectionLab. " +
         "When confirm is false (default), returns a dry run with the event that would be " +
         "added. When confirm is true, auto-snapshots all plans, adds the event, and verifies.",
@@ -289,7 +304,7 @@ export function registerAddPlanEventTool(
         if (amount !== undefined) event = { ...event, amount };
         const set: Record<string, unknown> = {};
         if (pathChanges !== undefined && Object.keys(pathChanges).length > 0) {
-          event = applyExistingPathChanges(
+          event = applyEventPathChanges(
             event,
             pathChanges,
             EVENT_FIELD_CONTEXT,
@@ -310,6 +325,9 @@ export function registerAddPlanEventTool(
           };
         }
 
+        const refusal = eventWriteRefusal(section, event, ["healthcareType", ...Object.keys(set)]);
+        if (refusal) throw refusal;
+
         const shown = redactSecrets(event, { byName: true }) as PlanObj;
         const summary = planEventAddSummary({
           planName: plan.name,
@@ -326,6 +344,7 @@ export function registerAddPlanEventTool(
             },
             { byName: true },
           ),
+          defaults: redactSecrets(templateDefaults(event, set), { byName: true }) as Record<string, unknown>,
           timing: { start: event.start, end: event.end, milestones },
         });
 

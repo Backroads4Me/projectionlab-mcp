@@ -333,3 +333,32 @@ test("startMonteCarlo refuses when the running flag is unreadable and reads the 
   assert.equal(clicks, 1);
   assert.equal(bumped.result.runRevisionBefore, 3);
 });
+
+test("startMonteCarlo refuses a disabled or hidden Run button without pressing it", async () => {
+  const call = () => storeReaderRequest({ method: "startMonteCarlo", params: [{ key: KEY }] });
+  let clicks = 0;
+  const base = { getAttribute: () => "Run", click: () => (clicks += 1) };
+
+  install({ route: "/chance-of-success", button: { ...base, disabled: true, getClientRects: () => [{}] } });
+  const disabled = await call();
+  assert.equal(disabled.error.code, "RUN_UNAVAILABLE");
+  assert.match(disabled.error.message, /missing or disabled/);
+
+  install({ route: "/chance-of-success", button: { ...base, disabled: false, getClientRects: () => [] } });
+  assert.equal((await call()).error.code, "RUN_UNAVAILABLE");
+
+  install({ route: "/chance-of-success" });
+  assert.equal((await call()).error.code, "RUN_UNAVAILABLE");
+  assert.equal(clicks, 0);
+});
+
+test("openScreen and readStores answer UNKNOWN for requests outside their contract", async () => {
+  const openUnknown = await storeReaderRequest({ method: "openScreen", params: [{ key: KEY, screen: "settings" }] });
+  assert.equal(openUnknown.ok, false);
+  assert.equal(openUnknown.error.code, "UNKNOWN");
+  assert.equal(page.router.currentRoute.value.path, "/plan/overview");
+
+  const badSelect = await storeReaderRequest({ method: "readStores", params: [{ key: KEY, select: { id: "x" } }] });
+  assert.equal(badSelect.ok, false);
+  assert.equal(badSelect.error.code, "UNKNOWN");
+});

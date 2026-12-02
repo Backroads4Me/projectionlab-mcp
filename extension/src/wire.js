@@ -126,7 +126,7 @@ export const APP_METHODS = Object.freeze(["appState", "openScreen", "getProjecti
  * method counts as a write, so a method added to the protocol is refused
  * while the switch is off until it is listed here.
  */
-export const READ_METHODS = Object.freeze(["exportData", "getAccounts", "validateApiKey", "describeApi", "waitForApi", "apiVersion", ...APP_METHODS]);
+export const READ_METHODS = Object.freeze(["exportData", "getAccounts", "validateApiKey", "describeApi", "waitForApi", "apiVersion", "readStores", ...APP_METHODS]);
 
 export function isWriteMethod(method) {
   return !READ_METHODS.includes(method);

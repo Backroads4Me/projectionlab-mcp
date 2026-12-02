@@ -19,6 +19,7 @@ import {
 } from "./layout.js";
 import { log } from "./logger.js";
 import { planChanges, planConflictError } from "./planVersion.js";
+import { redactSecrets } from "./redact.js";
 import type { ExportedData } from "./types/projectionlab.js";
 import { VERSION } from "./version.js";
 import {
@@ -29,8 +30,10 @@ import {
   READ_METHODS,
   type AppMethod,
   type ClientFrame,
+  type ReadStoresResult,
   type RequestFrame,
   type ResponseFrame,
+  type StoreSelection,
   type WireErrorCode,
   type WireMethod,
 } from "./types/wire.js";
@@ -153,6 +156,8 @@ export class ExtensionBridge implements Bridge {
   private connGuardsApiVersion = false;
   /** Whether the connected executor serves the AppMethod reads. */
   private connAppResults = false;
+  /** Whether the connected executor serves readStores and the two actions. */
+  private connStoreReads = false;
   private connEditAccess: EditAccess = "unsupported";
   private readonly pending = new Map<string, Pending>();
   /** Random per instance, so request ids never repeat across server
@@ -367,13 +372,23 @@ export class ExtensionBridge implements Bridge {
       const guardsApiVersion =
         Array.isArray(hello.features) && hello.features.includes("expectApiVersion");
       const appResults = Array.isArray(hello.features) && hello.features.includes("appResults");
+      const storeReads = Array.isArray(hello.features) && hello.features.includes("storeReads");
       const editAccess: EditAccess =
         typeof hello.allowEdits === "boolean"
           ? hello.allowEdits
             ? "enabled"
             : "disabled"
           : "unsupported";
-      this.admit(ws, hello.executor, instanceId, hello.takeover === true, guardsApiVersion, appResults, editAccess);
+      this.admit(
+        ws,
+        hello.executor,
+        instanceId,
+        hello.takeover === true,
+        guardsApiVersion,
+        appResults,
+        storeReads,
+        editAccess,
+      );
     });
   }
 
@@ -392,16 +407,17 @@ export class ExtensionBridge implements Bridge {
     takeover: boolean,
     guardsApiVersion: boolean,
     appResults: boolean,
+    storeReads: boolean,
     editAccess: EditAccess,
   ): void {
     const incumbent = this.conn;
     if (!incumbent || incumbent.readyState !== WebSocket.OPEN) {
       if (incumbent) this.dropConnection("dropping a dead executor connection");
-      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, editAccess);
+      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, storeReads, editAccess);
       return;
     }
     if (takeover || (instanceId !== "" && instanceId === this.connInstanceId)) {
-      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, editAccess);
+      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, storeReads, editAccess);
       return;
     }
     log.info(
@@ -419,6 +435,7 @@ export class ExtensionBridge implements Bridge {
     instanceId: string,
     guardsApiVersion: boolean,
     appResults: boolean,
+    storeReads: boolean,
     editAccess: EditAccess,
   ): void {
     if (this.conn && this.conn !== ws) {
@@ -438,6 +455,7 @@ export class ExtensionBridge implements Bridge {
     this.connInstanceId = instanceId;
     this.connGuardsApiVersion = guardsApiVersion;
     this.connAppResults = appResults;
+    this.connStoreReads = storeReads;
     this.connEditAccess = editAccess;
     log.info("extension", `Executor connected: ${executor} (plan edits ${editAccess})`);
     ws.send(
@@ -768,6 +786,7 @@ export class ExtensionBridge implements Bridge {
     this.connInstanceId = "";
     this.connGuardsApiVersion = false;
     this.connAppResults = false;
+    this.connStoreReads = false;
     this.connEditAccess = "unsupported";
     this.awaitingPong = false;
     this.exportCache = null;
@@ -1006,10 +1025,11 @@ export class ExtensionBridge implements Bridge {
     return { apiVersion, socket };
   }
 
-  /** Refuses an executor that does not serve the AppMethod reads. Call only
+  /** Refuses an executor that cannot serve the requested app method. Call only
    * from the operation chain, after executorSocket. */
-  private requireAppResults(): void {
-    if (this.connAppResults) return;
+  private requireAppResults(method: AppMethod): void {
+    const isAction = method === "openScreen" || method === "startMonteCarlo";
+    if (this.connAppResults || (isAction && this.connStoreReads)) return;
     throw new ProjectionLabError(
       "EXECUTOR_OUTDATED",
       `The connected browser executor (${this.connExecutor || "unknown"}) cannot read ProjectionLab's results`,
@@ -1018,11 +1038,37 @@ export class ExtensionBridge implements Bridge {
     );
   }
 
+  private outdatedStoreReadsError(): ProjectionLabError {
+    return new ProjectionLabError(
+      "EXECUTOR_OUTDATED",
+      `The connected browser executor (${this.connExecutor || "unknown"}) cannot read ProjectionLab's stores`,
+      "Ask the user to update the MCP Bridge for ProjectionLab extension (their browser's extensions page, or the store it came from), " +
+        "or paste a fresh snippet from projectionlab_get_bootstrap. Everything else keeps working meanwhile.",
+    );
+  }
+
+  supportsStoreReads(): boolean {
+    return this.connStoreReads;
+  }
+
   async appRequest(method: AppMethod, options: Record<string, unknown> = {}): Promise<unknown> {
     return this.serialize(async () => {
       await this.executorSocket();
-      this.requireAppResults();
+      this.requireAppResults(method);
       return this.request(method, [{ ...options, key: this.requireApiKey() }]);
+    });
+  }
+
+  private async callReadStores(select: StoreSelection[], key: string): Promise<ReadStoresResult> {
+    const raw = await this.request("readStores", [{ key, select }]);
+    return redactSecrets(raw, { byName: true }) as ReadStoresResult;
+  }
+
+  async readStores(select: StoreSelection[]): Promise<ReadStoresResult> {
+    return this.serialize(async () => {
+      await this.executorSocket();
+      if (!this.connStoreReads) throw this.outdatedStoreReadsError();
+      return this.callReadStores(select, this.requireApiKey());
     });
   }
 
@@ -1040,7 +1086,9 @@ export class ExtensionBridge implements Bridge {
     await this.executorSocket();
     const apiKey = config.apiKey;
     return readAppBusyState({
+      hasStoreReads: this.connStoreReads && Boolean(apiKey),
       hasAppResults: this.connAppResults && Boolean(apiKey),
+      callReadStores: (select) => this.callReadStores(select, apiKey ?? ""),
       callAppState: () => this.request("appState", [{ key: apiKey }]),
     });
   }

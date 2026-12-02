@@ -1,10 +1,15 @@
-import { appResultsRequest } from "./appResultsPage.js";
+import { storeReaderRequest } from "./storeReader.js";
 import { APP_METHODS, PROTOCOL_VERSION, type WireMethod } from "./types/wire.js";
 import { VERSION } from "./version.js";
 
+const STORE_READER_METHODS = ["readStores", "openScreen", "startMonteCarlo"] as const;
+
 /** The Plugin API calls the snippet will run; the meta-operations
  * `describeApi`, `waitForApi`, and `apiVersion` are handled by the snippet itself. */
-const PLUGIN_METHODS: readonly Exclude<WireMethod, "describeApi" | "waitForApi" | "apiVersion" | (typeof APP_METHODS)[number]>[] = [
+const PLUGIN_METHODS: readonly Exclude<
+  WireMethod,
+  "describeApi" | "waitForApi" | "apiVersion" | "readStores" | (typeof APP_METHODS)[number]
+>[] = [
   "exportData",
   "getAccounts",
   "updateAccount",
@@ -21,9 +26,8 @@ const PLUGIN_METHODS: readonly Exclude<WireMethod, "describeApi" | "waitForApi" 
  * the browser extension - connects to the local WebSocket server, answers
  * ping and request frames against window.projectionlabPluginAPI - but lives
  * only until the tab reloads. Keep the executor logic in sync with
- * extension/src/page-main.js. The reads of ProjectionLab's own results run
- * src/appResultsPage.js, embedded from its source, the same function the
- * extension injects.
+ * extension/src/page-main.js. Store reads and UI actions run
+ * src/storeReader.js, embedded from its source.
  */
 export function buildBootstrapSnippet(port: number, token: string): string {
   const cfg = JSON.stringify({
@@ -35,8 +39,8 @@ export function buildBootstrapSnippet(port: number, token: string): string {
   return `(() => {
   const cfg = ${cfg};
   const PLUGIN_METHODS = ${JSON.stringify(PLUGIN_METHODS)};
-  const APP_METHODS = ${JSON.stringify(APP_METHODS)};
-  const appResultsRequest = ${appResultsRequest.toString()};
+  const STORE_READER_METHODS = ${JSON.stringify(STORE_READER_METHODS)};
+  const storeReaderRequest = ${storeReaderRequest.toString()};
   if (window.__plmcpBootstrap) { console.log("[plmcp] bootstrap already running"); return; }
   window.__plmcpBootstrap = true;
   let stopped = false;
@@ -66,9 +70,9 @@ export function buildBootstrapSnippet(port: number, token: string): string {
     return out;
   }
   async function handle(frame, ws) {
-    if (APP_METHODS.includes(frame.method)) {
+    if (STORE_READER_METHODS.includes(frame.method)) {
       try {
-        const response = await appResultsRequest(frame);
+        const response = await storeReaderRequest(frame);
         ws.send(JSON.stringify({ type: "response", id: frame.id, ok: response.ok, result: response.result, error: response.error }));
       } catch (err) {
         const msg = err && err.message ? err.message : String(err);
@@ -111,7 +115,7 @@ export function buildBootstrapSnippet(port: number, token: string): string {
   function connect() {
     if (stopped) return;
     const ws = new WebSocket("ws://127.0.0.1:" + cfg.port);
-    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", token: cfg.token, protocolVersion: cfg.protocolVersion, executor: cfg.executor, instanceId, features: ["expectApiVersion", "appResults"] }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", token: cfg.token, protocolVersion: cfg.protocolVersion, executor: cfg.executor, instanceId, features: ["expectApiVersion", "storeReads"] }));
     ws.onmessage = (ev) => {
       let frame;
       try { frame = JSON.parse(ev.data); } catch { return; }

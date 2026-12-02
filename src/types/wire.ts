@@ -60,7 +60,30 @@ export type WireMethod =
   | "describeApi" // params: []
   | "waitForApi" // params: [timeoutMs?]
   | "apiVersion" // params: []
+  | "readStores" // params: [{ key, select }]
   | AppMethod;
+
+export type StorePathSegment = string | number;
+
+export interface StoreSelection {
+  id: string;
+  store: string;
+  path: StorePathSegment[];
+  each?: StorePathSegment[][];
+}
+
+export type StoreReadReason = "no-store" | "missing" | "gated" | "too-large" | "not-allowed";
+
+export type StoreReadEntry =
+  | { ok: true; value: unknown }
+  | { ok: false; reason: StoreReadReason };
+
+export interface ReadStoresResult {
+  route: string | null;
+  dialogOpen: boolean;
+  allFeatures: boolean | null;
+  values: Record<string, StoreReadEntry>;
+}
 
 /**
  * Reads of ProjectionLab's own results from the app's stores, served by
@@ -102,6 +125,7 @@ export const READ_METHODS: readonly WireMethod[] = [
   "describeApi",
   "waitForApi",
   "apiVersion",
+  "readStores",
   ...APP_METHODS,
 ];
 
@@ -133,6 +157,7 @@ export interface HelloFrame {
    * executors, and the server ignores names it does not know.
    * - "expectApiVersion": the executor honors RequestFrame.expectApiVersion.
    * - "appResults": the executor serves the AppMethod reads.
+   * - "storeReads": the executor serves readStores, openScreen, and startMonteCarlo.
    */
   features?: string[];
   /**

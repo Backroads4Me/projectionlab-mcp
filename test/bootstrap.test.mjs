@@ -151,10 +151,13 @@ test("bootstrap snippet answers the app results reads with the page code", async
     }
     const checked = keys.length;
     // A page with no Vue app has no stores to read.
-    await assert.rejects(bridge.appRequest("appState"), {
-      code: "APP_RESULTS_UNAVAILABLE",
-      message: /no Pinia stores/,
-    });
+    await assert.rejects(
+      bridge.readStores([{ id: "planId", store: "plan", path: ["plan", "id"] }]),
+      {
+        code: "APP_RESULTS_UNAVAILABLE",
+        message: /no Pinia stores/,
+      },
+    );
     // The page code checked the key before reading anything.
     assert.deepEqual(keys.slice(checked), ["test-api-key"]);
   } finally {
@@ -377,7 +380,7 @@ test("the snippet lists expectApiVersion and refuses a write on another API vers
   vm.runInContext(buildBootstrapSnippet(port, "test-token"), sandbox);
   try {
     await done;
-    assert.deepEqual(hello.features, ["expectApiVersion", "appResults"]);
+    assert.deepEqual(hello.features, ["expectApiVersion", "storeReads"]);
     assert.equal(responses.get("1").ok, false);
     assert.equal(responses.get("1").error.code, "CONTRACT_CHANGED");
     assert.equal(responses.get("2").ok, true);

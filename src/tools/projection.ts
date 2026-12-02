@@ -1,10 +1,22 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import {
+  openAppScreen,
+  readAppState,
+  readChanceOfSuccess,
+  readProjection,
+  startMonteCarloRun,
+  type AppState,
+  type ChanceOfSuccessRead,
+  type PlanRef,
+  type ProjectionRead,
+  type ProjectionReadOptions,
+  type YearRef,
+} from "../appResults.js";
 import type { Bridge } from "../bridge.js";
 import { errorResult, ProjectionLabError } from "../errors.js";
 import { toJson } from "../json.js";
 import { redactSecrets } from "../redact.js";
-import type { AppMethod } from "../types/wire.js";
 
 /** How often the server reads the page while it waits. Each read is its own
  * operation, so the clock runs in Node and a hidden tab's throttled timers
@@ -19,85 +31,7 @@ const PROJECTION_WAIT_MS = 30_000;
  * and a pressed Run to show as started. */
 const RUN_START_WAIT_MS = 10_000;
 
-interface PlanRef {
-  id: string;
-  name: string;
-}
-
-interface AppState {
-  route: string;
-  planScreen: boolean;
-  chanceOfSuccessScreen: boolean;
-  dialogOpen: boolean;
-  comparing: boolean;
-  whatIf: boolean;
-  activePlan: PlanRef;
-  projection: { present: boolean; revision: number | null; allFeatures: boolean | null };
-  monteCarlo: {
-    running: boolean;
-    completedTrials: number | null;
-    totalTrials: number;
-    runRevision: number | null;
-    dirty: boolean;
-    rerunRequired: boolean;
-    hasResults: boolean;
-  };
-}
-
-interface YearRef {
-  year: number;
-  age: number | null;
-  spouseAge: number | null;
-}
-
-interface ProjectionRead {
-  plan: PlanRef;
-  route: string;
-  revision: number | null;
-  allFeatures: boolean;
-  dollars: "today" | "future";
-  noInflation: boolean;
-  outcome: { status: string | null } & Record<string, unknown>;
-  start: YearRef | null;
-  retirement: YearRef | null;
-  endOfPlan: YearRef | null;
-  netWorthAtRetirement: number | null;
-  finalNetWorth: number | null;
-  finalNetLegacy: number | null;
-  years: Record<string, unknown>[];
-  milestones: Record<string, unknown>[];
-  compare: { referenceName: string | null; whatIf: boolean; type: string | null; years: unknown } | null;
-}
-
-interface ChanceOfSuccessRead extends Record<string, unknown> {
-  plan: PlanRef;
-  route: string;
-  running: boolean;
-  completedTrials: number | null;
-  totalTrials: number;
-  runRevision: number | null;
-  dirty: boolean;
-  rerunRequired: boolean;
-  gated: boolean;
-  ran?: boolean;
-  stale?: boolean;
-  chanceOfSuccessPercent?: number;
-  trials?: number;
-  dollars?: "today" | "future" | null;
-}
-
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function app<T>(bridge: Bridge, method: AppMethod, options?: Record<string, unknown>): Promise<T> {
-  if (!bridge.appRequest) {
-    throw new ProjectionLabError(
-      "EXECUTOR_OUTDATED",
-      "This bridge cannot read ProjectionLab's results",
-      "Results need the MCP Bridge for ProjectionLab extension or the console snippet.",
-    );
-  }
-  return (await bridge.appRequest(method, options)) as T;
-}
 
 function requireActivePlan(active: PlanRef, planId: string | undefined): void {
   if (planId === undefined || planId === active.id) return;
@@ -213,14 +147,14 @@ async function settledProjection(
   bridge: Bridge,
   planId: string,
   after: number | undefined,
-  options: Record<string, unknown>,
+  options: ProjectionReadOptions,
 ): Promise<ProjectionRead> {
   const deadline = Date.now() + PROJECTION_WAIT_MS;
   let seen: number | null | undefined;
   let since = Date.now();
   let route = "";
   for (;;) {
-    const state = await app<AppState>(bridge, "appState");
+    const state = await readAppState(bridge);
     route = state.route;
     requireActivePlan(state.activePlan, planId);
     const revision = state.projection.present ? state.projection.revision : null;
@@ -230,7 +164,7 @@ async function settledProjection(
     }
     const ready = revision !== null && (after === undefined || revision > after);
     if (ready && Date.now() - since >= QUIET_MS) {
-      const read = await app<ProjectionRead>(bridge, "getProjection", options);
+      const read = await readProjection(bridge, options);
       if (read.revision === revision) return read;
       seen = read.revision;
       since = Date.now();
@@ -311,11 +245,11 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
     },
     async ({ planId, afterProjection, fromYear, toYear, fields, allEvents }) => {
       try {
-        const state = await app<AppState>(bridge, "appState");
+        const state = await readAppState(bridge);
         requireActivePlan(state.activePlan, planId);
         let moved = false;
         if (!state.planScreen) {
-          moved = (await app<{ moved: boolean }>(bridge, "openScreen", { screen: "plan" })).moved;
+          moved = (await openAppScreen(bridge, "plan")).moved;
         }
         const notes: string[] = [];
         let after: number | undefined;
@@ -396,7 +330,7 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
     },
     async ({ planId }) => {
       try {
-        const state = await app<AppState>(bridge, "appState");
+        const state = await readAppState(bridge);
         requireActivePlan(state.activePlan, planId);
         if (state.monteCarlo.running) {
           const next = nextRunRevision(state.monteCarlo.runRevision);
@@ -411,12 +345,12 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
             next === null ? undefined : { runRevision: next },
           );
         }
-        await app(bridge, "openScreen", { screen: "chanceOfSuccess" });
+        await openAppScreen(bridge, "chanceOfSuccess");
         const pressDeadline = Date.now() + RUN_START_WAIT_MS;
         let pressed: { pressed: string; runRevisionBefore: number | null; route: string } | undefined;
         while (!pressed) {
           try {
-            pressed = await app(bridge, "startMonteCarlo");
+            pressed = await startMonteCarloRun(bridge);
           } catch (err) {
             // The screen may still be mounting its Run button.
             if (!(err instanceof ProjectionLabError) || err.code !== "RUN_UNAVAILABLE" || Date.now() >= pressDeadline) throw err;
@@ -426,7 +360,7 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         // Waiting for the button and waiting for the run each get the full time.
         const startDeadline = Date.now() + RUN_START_WAIT_MS;
         for (;;) {
-          const now = await app<AppState>(bridge, "appState");
+          const now = await readAppState(bridge);
           const revision = now.monteCarlo.runRevision;
           const before = pressed.runRevisionBefore;
           if (now.monteCarlo.running || (revision !== null && (before === null || revision > before))) {
@@ -522,7 +456,7 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
             "Pass afterRunRevision after a confirmed write, or runRevision after projectionlab_run_chance_of_success.",
           );
         }
-        const read = await app<ChanceOfSuccessRead>(bridge, "getMonteCarlo", {
+        const read = await readChanceOfSuccess(bridge, {
           metric,
           percentiles,
           fromYear,

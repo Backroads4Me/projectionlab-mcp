@@ -568,11 +568,11 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         }
         const staleReason = chanceOfSuccessStaleReason(read, { afterRunRevision, runRevision });
         const stale = staleReason !== null;
-        // A run that never reaches the requested revision, with nothing running and the results marked out
-        // of date, is most likely a run ProjectionLab could not complete: a failed run leaves runRevision
-        // unchanged and marks the results dirty.
-        const mayHaveFailed =
-          (staleReason === "older-than-write" || staleReason === "older-than-run") && (read.dirty || read.rerunRequired);
+        // A started run that never reaches its revision, with nothing running and the results marked out of
+        // date, is most likely a run ProjectionLab could not complete: a failed run leaves runRevision
+        // unchanged and marks the results dirty. After a write alone the same marks are expected, since
+        // ProjectionLab does not rerun while its Chance of Success screen is closed.
+        const mayHaveFailed = staleReason === "older-than-run" && (read.dirty || read.rerunRequired);
         const { plan, route, stale: _pageStale, ...results } = read;
         return text({
           source: "ProjectionLab",

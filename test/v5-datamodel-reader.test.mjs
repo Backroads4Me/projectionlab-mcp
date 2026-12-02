@@ -103,13 +103,13 @@ test("getDataModelGroups returns the ProjectionLab 5 groups", () => {
     "variables.flexSpending.scope",
     "variables.flexSpending.interpolation",
     "variables.flexSpending.points",
+    "variables.flexSpending.start",
+    "variables.flexSpending.end",
   ]);
   // Read from the ProjectionLab 5.0.0 web build's form and engine code only.
   const appCodeV5 = new Set([
     "expenses.advanceCreditPercent",
     "expenses.householdSize",
-    "variables.flexSpending.start",
-    "variables.flexSpending.end",
   ]);
   for (const group of v5Groups) {
     for (const [pattern, field] of Object.entries(group.fields)) {

@@ -644,14 +644,14 @@ const VARIABLES_V5_GROUP: DataModelGroup = {
       allowedValues: ["discretionary", "all"],
       evidence: "observed",
       note:
-        '"discretionary" is Discretionary Spending, "Flex discretionary spending only." (observed). "all" is All Spending, "Flex all spending except taxes, debt payments, real asset insurance, and HOA fees." (app code).',
+        '"discretionary" is Discretionary Spending, "Flex discretionary spending only." (observed). "all" is All Spending, "Flex all spending except taxes, debt payments, real asset insurance, and HOA fees." (observed).',
     },
     "flexSpending.interpolation": {
       description: "How spending changes between rules.",
       allowedValues: ["none", "linear"],
       evidence: "observed",
       note:
-        '"none" is Step, "Apply rules only when the threshold is met." (observed). "linear" is Linear, "Interpolate between rules." (app code).',
+        '"none" is Step, "Apply rules only when the threshold is met." (observed). "linear" is Linear, "Interpolate between rules." (observed).',
     },
     "flexSpending.points": {
       description:
@@ -663,13 +663,13 @@ const VARIABLES_V5_GROUP: DataModelGroup = {
     },
     "flexSpending.start": {
       description: "Start of the Time Range the rules apply in, a timing reference like an event's start.",
-      evidence: "app-code",
+      evidence: "observed",
       note:
         'Stored only while the Time Range switch is on, as { "type": "keyword", "value": "beforeCurrentYear" } by default; with the switch off ("Flex spending will apply throughout the entire plan.") the export has neither start nor end. The range applies only when both start and end are set. Turn the switch on in ProjectionLab before changing it here.',
     },
     "flexSpending.end": {
       description: "End of the Time Range the rules apply in, a timing reference like an event's end.",
-      evidence: "app-code",
+      evidence: "observed",
       note: 'Stored only while the Time Range switch is on, as { "type": "keyword", "value": "endOfPlan", "modifier": "include" } by default.',
     },
     "alignment.type": {
@@ -1389,7 +1389,7 @@ export const DATA_MODEL_V5_GROUPS: readonly DataModelGroup[] = [
         enabledBy: "healthcareType",
         evidence: "observed",
         note:
-          'Used only when healthcareType is "aca". Monthly whatever the expense\'s frequency: the engine multiplies it by 12. The expense amount is the full, unsubsidized premium; ProjectionLab computes the credit from the benchmark. No default: absent or 0, the run shows "ACA marketplace expenses require a benchmark premium" and computes no credit. The health-care type template does not include it, so ProjectionLab stores it only once it is entered; it may be added to a health-care expense that lacks it.',
+          'Used only when healthcareType is "aca". Monthly whatever the expense\'s frequency: the engine multiplies it by 12. It grows each year at the expense\'s own Change Over Time rate, so a match-inflation expense keeps the credit level in today\'s dollars (observed). The expense amount is the full, unsubsidized premium; ProjectionLab computes the credit from the benchmark. No default: absent or 0, the run shows "ACA marketplace expenses require a benchmark premium" and computes no credit. The health-care type template does not include it, so ProjectionLab stores it only once it is entered; it may be added to a health-care expense that lacks it.',
       },
       advanceCreditPercent: {
         description:

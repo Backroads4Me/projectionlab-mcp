@@ -300,6 +300,17 @@ test("a requested run that never arrived, on dirty results, may have failed", as
   assert.match(result.next, /may have failed/);
 });
 
+test("results out of date after a write, on dirty results, ask for a rerun", async () => {
+  const result = parse(
+    await register(
+      scripted({ getMonteCarlo: () => ({ ...finished, dirty: true, rerunRequired: true, stale: true }) }),
+    ).get("projectionlab_get_chance_of_success")({ afterRunRevision: 3 }),
+  );
+  assert.equal(result.staleReason, "older-than-write");
+  assert.doesNotMatch(result.summary, /may have failed/);
+  assert.match(result.next, /run_chance_of_success/);
+});
+
 test("get_chance_of_success reports progress, no run, and a gated account", async () => {
   const running = parse(
     await register(

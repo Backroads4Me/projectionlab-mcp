@@ -101,7 +101,7 @@ export function registerGetPlanSectionTool(
           .boolean()
           .default(false)
           .describe(
-            "Flatten the selected object into addressable leaf paths with current values and JSON types. Arrays remain intact. On one ProjectionLab 5 event linked to Current Finances, paths marked syncedFrom take their value from the linked item, and plan writes to them are refused.",
+            "Flatten the selected object into addressable leaf paths with current values and JSON types. Arrays remain intact, except one milestone's criteria, listed by index (criteria.0.value). On one ProjectionLab 5 event linked to Current Finances, paths marked syncedFrom take their value from the linked item, and plan writes to them are refused.",
           ),
       },
       annotations: {

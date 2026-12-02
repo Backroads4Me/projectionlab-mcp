@@ -210,7 +210,7 @@ export function registerUpdatePlanEventTool(
           .record(z.string(), z.unknown())
           .optional()
           .describe(
-            'Preferred for nested fields. Dot-path to value map, e.g. { "taxHandling.withholding": "auto" }. Paths must exist and retain their current JSON types, except the fields a type may add when absent: benchmarkAmount, advanceCreditPercent and householdSize on a health-care expense (see projectionlab://data-model).',
+            'Preferred for nested fields. Dot-path to value map, e.g. { "taxHandling.withholding": "auto" }. Paths must exist and retain their current JSON types; an array index is a segment, criteria.0.value or criteria[0].value. Exceptions: the fields a type may add when absent: benchmarkAmount, advanceCreditPercent and householdSize on a health-care expense (see projectionlab://data-model).',
           ),
         confirm: z
           .boolean()
@@ -306,6 +306,9 @@ export function registerUpdatePlanEventTool(
           patched,
           Object.keys(changes),
           planHousehold(plan, exportSections(data).currentFinances),
+          getEvents(plan.milestones)
+            .map((milestone) => (milestone as PlanObj).id)
+            .filter((id): id is string => typeof id === "string"),
         );
         if (timingRefusal) throw timingRefusal;
         const growthNote = accountGrowthNote(section, plan, patched, Object.keys(changes));

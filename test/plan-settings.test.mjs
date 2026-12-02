@@ -439,3 +439,11 @@ test("the data model describes each flexSpending field with a UI label", async (
   assert.deepEqual(fields["flexSpending.scope"].allowedValues, ["discretionary", "all"]);
   assert.deepEqual(fields["flexSpending.interpolation"].allowedValues, ["none", "linear"]);
 });
+
+test("a bracketed flexSpending point path is validated like a dotted one", () => {
+  const original = { flexSpending: { enabled: true, points: [{ x: -30, y: -40 }, { x: -20, y: -30 }] } };
+  assert.throws(
+    () => applyPlanSettingChanges(original, { "flexSpending.points[0].x": 5 }, "variables"),
+    /sorted|ascending/,
+  );
+});

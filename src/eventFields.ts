@@ -210,8 +210,11 @@ function lifeExpectancyBindingProblem(binding: PlanObj, ids: string[] | undefine
 }
 
 /**
- * Refuses a write that leaves an event's start or end as a life expectancy
- * timing ProjectionLab 5.0.0 cannot resolve. The app stores "at a person's
+ * Refuses a write that leaves an event's start or end as a timing
+ * ProjectionLab 5.0.0 cannot resolve: a milestone timing whose value names
+ * no milestone of the plan (the built-in ones are stored too, with ids such
+ * as "retirement" and "lifeExpectancy"; there is no "lastLifeExpectancy"
+ * milestone), or a malformed life expectancy timing. The app stores "at a person's
  * life expectancy" as { type: "lifeExpectancy", personId } and "at the
  * later of both life expectancies" as { type: "lastLifeExpectancy",
  * personIds: [a, b] } with the two ids sorted, and logs "failed to resolve
@@ -222,12 +225,31 @@ export function timingWriteRefusal(
   event: PlanObj,
   changedPaths: readonly string[],
   household: PlanObj | undefined,
+  milestoneIds?: readonly string[],
 ): ProjectionLabError | null {
   const ids = householdPersonIds(household);
   for (const root of ["start", "end"] as const) {
     if (!changedPaths.some((path) => path === root || path.startsWith(`${root}.`))) continue;
     const binding = event[root] as PlanObj | undefined;
     if (!binding || typeof binding !== "object") continue;
+    if (
+      binding.type === "milestone" &&
+      milestoneIds &&
+      milestoneIds.length > 0 &&
+      typeof binding.value === "string" &&
+      !binding.value.startsWith("@milestones:") &&
+      !milestoneIds.includes(binding.value)
+    ) {
+      const lastHint =
+        binding.value === "lastLifeExpectancy"
+          ? `For the later of two life expectancies write { "${root}": { "type": "lastLifeExpectancy", "personIds": [<id>, <id>] } }. `
+          : "";
+      return new ProjectionLabError(
+        "INVALID_INPUT",
+        `${root} names milestone "${binding.value}", which this plan does not have (milestones: ${milestoneIds.join(", ")})`,
+        `${lastHint}Use a milestone id from projectionlab_get_plan_section section milestones`,
+      );
+    }
     if (binding.type !== "lifeExpectancy" && binding.type !== "lastLifeExpectancy") continue;
     const problem = lifeExpectancyBindingProblem(binding, ids);
     if (problem) {

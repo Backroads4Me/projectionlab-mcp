@@ -623,7 +623,9 @@ may be added when absent are a health-care expense's ACA fields
 `start` or `end` at a life expectancy is written whole:
 `{ "type": "lifeExpectancy", "personId": "<id>" }` or
 `{ "type": "lastLifeExpectancy", "personIds": ["<id>", "<id>"] }`, two
-different household person ids in ascending order. The
+different household person ids in ascending order. A `milestone` timing
+names a milestone id of the plan (`retirement`, `lifeExpectancy`, and the
+like; there is no `lastLifeExpectancy` milestone), or it is refused. The
 older `patch` (events) and `data` (accounts) inputs merge top-level fields
 only; existing fields keep their JSON type and are validated like
 `pathChanges`, and new fields must be plain, non-secret names. Supply

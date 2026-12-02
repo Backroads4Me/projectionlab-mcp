@@ -110,3 +110,16 @@ test("timings other than life expectancy, and unchanged timings, pass", () => {
   // Without a readable household only the shape is checked.
   assert.equal(timingWriteRefusal({ end: { type: "lifeExpectancy", personId: "anyone" } }, ["end"], undefined), null);
 });
+
+test("a milestone timing naming no milestone of the plan is refused", async () => {
+  const { update, events } = setup();
+  const result = await update({ "end.value": "lastLifeExpectancy" });
+  assert.equal(result.error, "INVALID_INPUT");
+  assert.match(result.message, /names milestone "lastLifeExpectancy", which this plan does not have/);
+  assert.match(result.hint ?? result.suggestion ?? JSON.stringify(result), /"type": "lastLifeExpectancy", "personIds"/);
+  const done = await update({ "end.value": "retirement" }, true);
+  assert.equal(done.error, undefined);
+  assert.equal(events()[0].end.value, "retirement");
+  // A plan-to-plan comparison token is not checked against the ids.
+  assert.equal(timingWriteRefusal({ end: { type: "milestone", value: "@milestones:Retirement" } }, ["end"], COUPLE, ["retirement"]), null);
+});

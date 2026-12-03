@@ -210,7 +210,6 @@ const CUSTOM_TAXES: RowCondition = { path: "estimateTaxes", equals: false };
 const CUSTOM_TAX_PATHS = [
   "incomeTaxMode",
   "effectiveIncomeTaxRate",
-  "localIncomeTaxRate",
   "incomeTaxNational.name",
   "incomeTaxNational.standardDeduction",
   "incomeTaxNational.brackets",

@@ -252,13 +252,15 @@ test("the Chance of Success metric shows its name and the local income tax rate 
   const data = exportWithSettings();
   const plan = data.documents.plans[0];
   Object.assign(plan.montecarlo, { trialMetric: "netWorth", statsMetric: "wr", metric: "drawdown" });
-  plan.variables.localIncomeTaxRate = 1;
+  // The tax estimate applies the local rate for a Custom locality, so it stays in effect.
+  Object.assign(plan.variables, { estimateTaxes: true, localIncomeTaxRate: 1 });
   const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
   assert.match(text, /\| \*Success measured by\* \| Net Worth \|/);
   assert.match(text, /\| Stats metric \| Withdrawal Rate \|/);
   assert.match(text, /\| Chart metric \| Withdrawals \|/);
   assert.match(text, /\| \*Local income tax rate\* \| 1% \|/);
   assert.doesNotMatch(text, /\| (netWorth|wr|drawdown) \|/);
+  assert.doesNotMatch(block(text, "## Not in effect with the current choices"), /Local income tax rate/);
 });
 
 test("settings the current choices leave unused move to Not in effect", async () => {

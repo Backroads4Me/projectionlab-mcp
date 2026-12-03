@@ -166,14 +166,101 @@ test("combined rows read references, account names, and withdrawal bounds", asyn
   const text = await report({ planIdentifier: "Retire Early" });
   assert.match(text, /\| \*Bond account order\* \| Brokerage \|/);
   const strategy = block(text, "### Withdrawal strategy: Initial Percentage");
-  assert.match(strategy, /\| \*Minimum withdrawal\* \| \$10,000 in today's dollars \|/);
-  assert.match(strategy, /\| \*Maximum withdrawal\* \| Off \|/);
+  assert.match(strategy, /\| Minimum Yearly Withdrawal \| \$10,000 in today's dollars \|/);
+  assert.match(strategy, /\| Maximum Yearly Withdrawal \| Off \|/);
   assert.doesNotMatch(text, /minEnabled|maxType/);
 
   const main = await report({ planIdentifier: "Main Plan" });
   const roth = block(main, "### Tax strategy and Roth conversions");
-  assert.match(roth, /\| \*Roth conversions start\* \| Before current year \|/);
-  assert.match(roth, /\| \*Roth conversions end\* \| Retirement \+2 \|/);
+  assert.match(roth, /\| Roth Conversions: Time Range Start \| Before current year \|/);
+  assert.match(roth, /\| Roth Conversions: Time Range End \| Retirement \+2 \|/);
+});
+
+test("Roth conversion rows read v5 references, source accounts, and the annual cap", async () => {
+  const data = exportWithSettings();
+  const plan = data.documents.plans[0];
+  const account = plan.accounts.events.find((event) => event.name === "Brokerage");
+  account.accountId = "cf_account_1";
+  plan.variables.rothConversionStrategy = {
+    enabled: true,
+    start: { type: "age", personId: "me", years: 60, precision: "yearly", modifier: "exclude" },
+    end: { type: "year", value: "2040-01-01" },
+    sourceAccountIds: ["cf_account_1"],
+    maxAnnualAmount: 50000,
+  };
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  const roth = block(text, "### Tax strategy and Roth conversions");
+  assert.match(roth, /\| Roth Conversions: Time Range Start \| after age 60 \|/);
+  assert.match(roth, /\| Roth Conversions: Time Range End \| 2040 \|/);
+  plan.variables.rothConversionStrategy.end = { type: "keyword", value: "endOfPlan", modifier: -2 };
+  const adjusted = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  assert.match(adjusted, /\| Roth Conversions: Time Range End \| End of plan -2 \|/);
+  plan.variables.rothConversionStrategy.end = { type: "year", value: "2040-01-01" };
+  assert.match(roth, /\| Roth Conversions: Source Accounts \(All Tax-Deferred \/ Specific Accounts\) \| Brokerage \|/);
+  assert.match(roth, /\| Roth Conversions: Annual Cap \| \$50,000 \|/);
+  assert.doesNotMatch(text, /precision|personId|cf_account_1/);
+
+  plan.variables.rothConversionStrategy.enabled = false;
+  const off = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  const unused = block(off, "## Not in effect with the current choices");
+  assert.match(unused, /\| Roth Conversions: Annual Cap \| \$50,000 \| Roth Conversions is On \|/);
+  assert.match(block(off, "## Main settings"), /\| Roth Conversions \| Off \|/);
+});
+
+test("Roth conversion settings never changed show what their absence means", async () => {
+  const data = exportWithSettings();
+  const [main, early] = data.documents.plans;
+  main.variables.rothConversionStrategy = { enabled: true, sourceAccountIds: null };
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  const roth = block(text, "### Tax strategy and Roth conversions");
+  assert.match(roth, /\| Roth Conversions: Source Accounts \(All Tax-Deferred \/ Specific Accounts\) \| All tax-deferred accounts \|/);
+  assert.match(roth, /\| Roth Conversions: Annual Cap \| No annual cap \|/);
+  assert.match(roth, /\| Roth Conversions: Time Range Start \| Any year of the plan \(no time range\) \|/);
+  // A plan that stores no Roth conversion settings gets no rows for them.
+  delete early.variables.rothConversionStrategy;
+  const other = (await runTool({ planIdentifier: "Retire Early" }, data)).content[0].text;
+  assert.doesNotMatch(other, /Annual Cap|Source Accounts/);
+});
+
+test("custom tax inputs are not in effect while taxes are estimated", async () => {
+  const data = exportWithSettings();
+  const plan = data.documents.plans[0];
+  Object.assign(plan.variables, {
+    estimateTaxes: true,
+    incomeTaxMode: "fixed",
+    effectiveIncomeTaxRate: 12,
+    capGainsMode: "fixed",
+    capGainsTaxRate: 15,
+    medicare: true,
+  });
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  const unused = block(text, "## Not in effect with the current choices");
+  assert.match(
+    unused,
+    /\| Effective Income Tax Rate \| 12% \| \*Estimate taxes\* is Off and Income Tax \(Fixed \/ Custom\) is Fixed \|/,
+  );
+  assert.match(unused, /\| Capital Gains Tax Rate \| 15% \|/);
+  assert.doesNotMatch(unused, /\*Medicare\*/);
+
+  plan.variables.estimateTaxes = false;
+  const custom = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  assert.doesNotMatch(custom, /Effective Income Tax Rate \| 12% \| \*Estimate/);
+  assert.match(custom, /\| Effective Income Tax Rate \| 12% \|/);
+});
+
+test("the Chance of Success metric shows its name and the local income tax rate its percent", async () => {
+  const data = exportWithSettings();
+  const plan = data.documents.plans[0];
+  Object.assign(plan.montecarlo, { trialMetric: "netWorth", statsMetric: "wr", metric: "drawdown" });
+  // The tax estimate applies the local rate for a Custom locality, so it stays in effect.
+  Object.assign(plan.variables, { estimateTaxes: true, localIncomeTaxRate: 1 });
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  assert.match(text, /\| \*Success measured by\* \| Net Worth \|/);
+  assert.match(text, /\| Stats metric \| Withdrawal Rate \|/);
+  assert.match(text, /\| Chart metric \| Withdrawals \|/);
+  assert.match(text, /\| \*Local income tax rate\* \| 1% \|/);
+  assert.doesNotMatch(text, /\| (netWorth|wr|drawdown) \|/);
+  assert.doesNotMatch(block(text, "## Not in effect with the current choices"), /Local income tax rate/);
 });
 
 test("settings the current choices leave unused move to Not in effect", async () => {

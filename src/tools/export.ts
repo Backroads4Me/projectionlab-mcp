@@ -5,6 +5,7 @@ import { toJson } from "../json.js";
 import { redactSecrets } from "../redact.js";
 import { textOrFile } from "../largeOutput.js";
 import { exportPlanNames } from "../plans.js";
+import { SWITCHED_OFF_TOOL_NOTE, switchedOffField } from "./getPlan.js";
 
 export function registerExportTool(server: McpServer, bridge: Bridge) {
   server.registerTool(
@@ -18,7 +19,10 @@ export function registerExportTool(server: McpServer, bridge: Bridge) {
         "WARNING: the full export is very large; results over the inline limit are saved " +
         "to a file and a pointer is returned. " +
         "Prefer projectionlab_get_plan or projectionlab_get_plan_section for targeted access. " +
-        "Write tools snapshot automatically, so a manual pre-write export is NOT required.",
+        "Write tools snapshot automatically, so a manual pre-write export is NOT required. " +
+        "The data is ProjectionLab's backup exactly as stored. " +
+        SWITCHED_OFF_TOOL_NOTE +
+        " For an export saved to a file, the note is in the pointer and covers the whole file.",
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -33,13 +37,18 @@ export function registerExportTool(server: McpServer, bridge: Bridge) {
         const json = toJson(data);
 
         const planNames = exportPlanNames(data);
+        // The whole export is scanned before any file is written, so a
+        // pointer's note covers the full data. The data itself is unchanged.
+        const offField = switchedOffField(data);
+        const text = await textOrFile(json, "export", { planNames, ...offField });
+        const inlined = text === json;
 
         return {
           content: [
-            {
-              type: "text",
-              text: await textOrFile(json, "export", { planNames }),
-            },
+            { type: "text", text },
+            ...(inlined && offField.switchedOffKeys
+              ? [{ type: "text" as const, text: toJson(offField) }]
+              : []),
           ],
         };
       } catch (err) {

@@ -66,7 +66,13 @@ export function renderDataModelMarkdown(): string {
     "Evidence tags: [export-shape] means the field and its value type appear in a " +
       "ProjectionLab 5 export; its meaning is not yet confirmed by a stored-value test. " +
       "[observed] means a value was set through the ProjectionLab 5 UI and the stored value " +
-      "was read back. Writes are refused only on [observed] option lists.",
+      "was read back. [app-code] means the field was read from ProjectionLab 5.0.0's shipped " +
+      "app code (its field registries, forms and simulation engine), not yet confirmed by a " +
+      "stored-value test. Writes are refused only on [observed] option lists. A field listed " +
+      "here can be absent from a plan until its setting is first changed in the app, so a " +
+      "plan's stored paths (get_plan_settings) are a subset of what is listed here. A field " +
+      "with an \"Enabled by\" condition has no effect while the condition does not hold, and " +
+      "the settings report lists it under \"Not in effect with the current choices\".",
     "",
   ];
   for (const group of DATA_MODEL_V5_GROUPS) {
@@ -100,8 +106,14 @@ export function renderDataModelMarkdown(): string {
     "- Derived figures are computed by the app and have no stored field: Monthly Benefit, " +
       "Full Retirement Age, Years to Pay Off, Real Return, and a real asset's equity and loan " +
       "balance.",
-    "- Keys starting with an underscore (`_rothConversions`, `bondSettings._allocation`) are " +
-      "switched-off copies; editing them changes nothing in the app.",
+    "- Keys starting with an underscore (`_rothConversions`, `bondSettings._allocation`), " +
+      "other than `_meta`, are switched-off copies: ProjectionLab keeps them so the feature " +
+      "can be turned back on and ignores them otherwise. Raw reads list their paths in a " +
+      "top-level `switchedOffKeys` note, and writes to them are refused; change the active " +
+      "field without the underscore.",
+    "- projectionlab_get_plan_settings lists only stored paths; a setting the user never " +
+      "changed, such as `rothConversionStrategy.maxAnnualAmount`, can be absent. This data " +
+      "model lists every known setting.",
     "- A field that only applies in a mode, such as `incomeRate` while `generateIncome` is " +
       "off, has no effect until the user selects that mode.",
     "- A plan event linked to Current Finances takes some fields from the item it links " +

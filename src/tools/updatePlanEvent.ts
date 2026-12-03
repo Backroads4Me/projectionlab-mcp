@@ -8,6 +8,10 @@ import {
   errorResult,
   redactedSecretsError,
 } from "../errors.js";
+import {
+  changedSwitchedOffPaths,
+  switchedOffWriteError,
+} from "../switchedOff.js";
 import { toJson } from "../json.js";
 import { log } from "../logger.js";
 import {
@@ -122,6 +126,9 @@ function applyEventPatch(
     additions[key] = value;
   }
 
+  // patch merges into the event, so a copy the patch leaves out stays on it.
+  const changedOff = changedSwitchedOffPaths(event, { ...event, ...patch });
+  if (changedOff.length > 0) throw switchedOffWriteError(changedOff);
   let updated = event;
   let changes: Record<string, PathValueChange> = {};
   if (Object.keys(existing).length > 0) {

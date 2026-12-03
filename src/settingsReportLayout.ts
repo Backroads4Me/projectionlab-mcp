@@ -52,6 +52,11 @@ export interface TopicRow {
   name?: string;
   /** Prefix for an on-screen label that only reads in context ("Mean"). */
   context?: string;
+  /**
+   * What an absent value means, shown when the plan stores `absentWhenStored`
+   * but not this path: a setting never changed still has an effect.
+   */
+  absent?: { text: string; whenStored: string };
 }
 
 export interface ReportTopic {
@@ -67,9 +72,9 @@ export interface ReportTopic {
 
 /**
  * Value names: the withdrawal strategies by the names ProjectionLab 5 shows
- * (UI_LABELS_V5 strategy locations), the dollar bases, the filing statuses,
- * and descriptive names for the withdrawal order's elements (the
- * drawdownOrder note lists them). Other values are shown as stored, or split
+ * (UI_LABELS_V5 strategy locations), the dollar bases, the Chance of Success
+ * metrics, the filing statuses, and descriptive names for the withdrawal
+ * order's elements (the drawdownOrder note lists them). Other values are shown as stored, or split
  * into words when the data model lists them as allowed values.
  */
 export const VALUE_NAMES: Record<string, Record<string, string>> = {
@@ -101,6 +106,15 @@ export const VALUE_NAMES: Record<string, Record<string, string>> = {
     "non-qualified-hsa": "Non-qualified HSA",
     "all-cash": "All cash",
   },
+  // The Chance of Success metric names the chart and statistics selects show
+  // (data model note on montecarlo.metric).
+  monteCarloMetric: {
+    netWorth: "Net Worth",
+    liquidNetWorth: "Liquid Net Worth",
+    expenses: "Expenses",
+    drawdown: "Withdrawals",
+    wr: "Withdrawal Rate",
+  },
   filingStatus: {
     single: "Single",
     joint: "Married filing jointly",
@@ -114,6 +128,9 @@ export function valueNamesFor(path: string): Record<string, string> | undefined 
   if (path === "strategy") return VALUE_NAMES.strategy;
   if (path === "filingStatus") return VALUE_NAMES.filingStatus;
   if (path === "drawdownOrder") return VALUE_NAMES.drawdownOrder;
+  if (path === "metric" || path === "statsMetric" || path === "trialMetric") {
+    return VALUE_NAMES.monteCarloMetric;
+  }
   if (path.endsWith("amountType")) return VALUE_NAMES.dollarBasis;
   return undefined;
 }
@@ -187,6 +204,34 @@ const strategyTopics: ReportTopic[] = WITHDRAWAL_STRATEGIES.map((strategy) => ({
 // assumptionsMode note: "custom" enables the *Custom curve objects.
 const CUSTOM_RATES: RowCondition = { path: "assumptionsMode", equals: "custom" };
 
+// ProjectionLab computes taxes from its own tables while estimateTaxes is on;
+// the custom tax inputs take effect only with it off.
+const CUSTOM_TAXES: RowCondition = { path: "estimateTaxes", equals: false };
+const CUSTOM_TAX_PATHS = [
+  "incomeTaxMode",
+  "effectiveIncomeTaxRate",
+  "incomeTaxNational.name",
+  "incomeTaxNational.standardDeduction",
+  "incomeTaxNational.brackets",
+  "incomeTaxNational.icon",
+  "incomeTaxExtra",
+  "capGainsMode",
+  "capGainsTaxRate",
+  "capGainsTaxablePercent",
+  "capGainsTaxAsIncome",
+  "capGains.brackets",
+  "capGains.offset",
+  "dividendTaxMode",
+  "dividendTaxRate",
+  "dividendTax.allowance",
+  "dividendTax.brackets",
+  "dividendTax.offset",
+  "bondDividendTaxMode",
+  "bondDividendTaxRate",
+  "bondDividendTax.brackets",
+  "bondDividendTax.offset",
+];
+
 export const REPORT_TOPICS: readonly ReportTopic[] = [
   {
     title: "Growth and inflation",
@@ -254,8 +299,33 @@ export const REPORT_TOPICS: readonly ReportTopic[] = [
       { path: "taxStrategy.bracketRate" },
       { path: "taxStrategy.capGainsBracketRate", name: "Capital gains bracket" },
       { path: "rothConversionStrategy.enabled", name: "Roth conversions" },
-      { path: "rothConversionStrategy.start", kind: "reference", name: "Roth conversions start" },
-      { path: "rothConversionStrategy.end", kind: "reference", name: "Roth conversions end" },
+      {
+        path: "rothConversionStrategy.start",
+        kind: "reference",
+        name: "Roth conversions start",
+        context: "Roth Conversions",
+        absent: { text: "Any year of the plan (no time range)", whenStored: "rothConversionStrategy.enabled" },
+      },
+      {
+        path: "rothConversionStrategy.end",
+        kind: "reference",
+        name: "Roth conversions end",
+        context: "Roth Conversions",
+        absent: { text: "Any year of the plan (no time range)", whenStored: "rothConversionStrategy.enabled" },
+      },
+      {
+        path: "rothConversionStrategy.sourceAccountIds",
+        kind: "accounts",
+        name: "Roth conversion source accounts",
+        context: "Roth Conversions",
+        absent: { text: "All tax-deferred accounts", whenStored: "rothConversionStrategy.enabled" },
+      },
+      {
+        path: "rothConversionStrategy.maxAnnualAmount",
+        name: "Roth conversion annual cap",
+        context: "Roth Conversions",
+        absent: { text: "No annual cap", whenStored: "rothConversionStrategy.enabled" },
+      },
       { path: "gainHarvestingStrategy.enabled", name: "Capital gains harvesting" },
       { path: "taxStrategy.acaCeiling", name: "Protect ACA subsidies" },
       { path: "taxStrategy.federalPovertyLevelMultiple", name: "ACA poverty level multiple" },
@@ -341,6 +411,7 @@ export const REPORT_TOPICS: readonly ReportTopic[] = [
     title: "Tax rules and tables",
     tier: "advanced",
     section: "variables",
+    rowAppliesWhen: Object.fromEntries(CUSTOM_TAX_PATHS.map((path) => [path, [CUSTOM_TAXES]])),
     rows: [
       { path: "medicare", name: "Medicare" },
       { path: "irmaa", name: "IRMAA" },
@@ -374,6 +445,7 @@ export const REPORT_TOPICS: readonly ReportTopic[] = [
     title: "Wealth and transaction taxes",
     tier: "advanced",
     section: "variables",
+    appliesWhen: [CUSTOM_TAXES],
     rows: [
       { path: "wealthTaxMode", name: "Wealth tax mode" },
       { path: "wealthTaxRate", name: "Wealth tax rate" },

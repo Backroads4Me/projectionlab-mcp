@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Bridge } from "../bridge.js";
+import { SWITCHED_OFF_TOOL_NOTE, switchedOffField } from "./getPlan.js";
 import { annotateAddressableValues } from "../dataModel.js";
 import { errorResult } from "../errors.js";
 import { toJson } from "../json.js";
@@ -38,7 +39,11 @@ export function registerGetPlanSettingsTool(
         "projectionlab_update_plan_settings. " +
         "The result also carries planSelection, the workspace's plan settings " +
         "(active and baseline plan ids, alignment, tabs); a value the export leaves null reads " +
-        "'not reported'.",
+        "'not reported'. " +
+        "It lists only paths stored in the plan: a setting the user never changed, such as " +
+        "the Roth conversion annual cap, can be absent. projectionlab://data-model lists every " +
+        "known setting. " +
+        SWITCHED_OFF_TOOL_NOTE,
       inputSchema: {
         planIdentifier: z
           .string()
@@ -82,12 +87,16 @@ export function registerGetPlanSettingsTool(
         // ProjectionLab 5 keeps the workspace's active/baseline plan ids,
         // alignment and tabs in documents.settings.plan.
         const selection = planSelection(data);
+        const offField = switchedOffField(
+          Object.fromEntries(selected.map((name) => [name, plan[name]])),
+        );
         const output = {
           planName: plan.name,
           planId: plan.id,
           mutableWith: "projectionlab_update_plan_settings",
           layout: "v5",
           planSelection: selection,
+          ...offField,
           sections,
         };
 
@@ -101,6 +110,7 @@ export function registerGetPlanSettingsTool(
                 {
                   planName: plan.name,
                   section: section ?? "all",
+                  ...offField,
                 },
               ),
             },

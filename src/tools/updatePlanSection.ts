@@ -13,6 +13,10 @@ import {
   assertPlanVersion,
   planVersion,
 } from "../planVersion.js";
+import {
+  changedSwitchedOffPaths,
+  switchedOffWriteError,
+} from "../switchedOff.js";
 import { toJson } from "../json.js";
 import { log } from "../logger.js";
 import { redactSecrets, findRedactedSecretPaths } from "../redact.js";
@@ -265,6 +269,8 @@ export function registerUpdatePlanSectionTool(
         const currentSection = plan[section];
         assertSectionShape(section, String(plan.name), currentSection, sectionData);
         assertLinkedFieldsUnchanged(section, plan, sectionData, data);
+        const changedOff = changedSwitchedOffPaths(currentSection, sectionData, section);
+        if (changedOff.length > 0) throw switchedOffWriteError(changedOff);
         const diff = diffSection(currentSection, sectionData, milestoneNames(plan));
         const renderedDiff = renderDiff(diff);
         const summary = planSectionChangeSummary({

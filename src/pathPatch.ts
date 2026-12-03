@@ -2,6 +2,11 @@ import { enumRefusalError } from "./dataModel.js";
 import { ProjectionLabError } from "./errors.js";
 import type { PlanObj } from "./plans.js";
 import { isSecretFieldName } from "./redact.js";
+import {
+  assertNotSwitchedOffPath,
+  changedSwitchedOffPaths,
+  switchedOffWriteError,
+} from "./switchedOff.js";
 
 export interface AddressableValue {
   path: string;
@@ -382,6 +387,16 @@ export function applyExistingPathChanges(
   const checked: { path: string; parts: string[]; after: unknown }[] = [];
   for (const [path, after] of Object.entries(incoming)) {
     const parts = parsePath(path, context);
+    // A switched-off copy (`_rothConversions`) is ignored by ProjectionLab,
+    // so a write to it, or to one inside a whole-object value, changes nothing.
+    assertNotSwitchedOffPath(path);
+    const stored = readStoredPath(data, parts);
+    const changedOff = changedSwitchedOffPaths(
+      stored.present ? stored.value : undefined,
+      after,
+      path,
+    );
+    if (changedOff.length > 0) throw switchedOffWriteError(changedOff);
     if (scope !== undefined) {
       const refusal = enumRefusalForValue(
         scope,

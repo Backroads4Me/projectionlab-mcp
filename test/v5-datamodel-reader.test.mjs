@@ -105,6 +105,8 @@ test("getDataModelGroups returns the ProjectionLab 5 groups", () => {
     "variables.flexSpending.points",
     "variables.flexSpending.start",
     "variables.flexSpending.end",
+    "settings.layout.cardDensity",
+    "settings.montecarlo.chart.type",
     // Seen in the ProjectionLab 5 settings survey: the on-screen control and the
     // stored value it writes.
     "assets.assessedValue",
@@ -354,12 +356,31 @@ test("getDataModelGroups returns the ProjectionLab 5 groups", () => {
     "priorities.hidden",
     "priorities.icon",
   ]);
+  // Account-level metric switches seen in their drawers and in the settings
+  // store, not changed.
+  const uiLabelV5 = new Set([
+    "settings.spending.taxes",
+    "settings.spending.mortgage",
+    "settings.spending.mortgagePrincipal",
+    "settings.spending.consumerDebtPrincipal",
+    "settings.effectiveTaxRate.income.nonTaxableCapitalWithdrawals",
+    "settings.effectiveTaxRate.income.nonTaxableSaleProceeds",
+    "settings.effectiveTaxRate.income.taxFreeDistributions",
+    "settings.effectiveTaxRate.tax.local",
+    "settings.effectiveTaxRate.tax.property",
+  ]);
   for (const group of v5Groups) {
     for (const [pattern, field] of Object.entries(group.fields)) {
       const key = `${group.scope}.${pattern}`;
       assert.equal(
         field.evidence,
-        observedV5.has(key) ? "observed" : appCodeV5.has(key) ? "app-code" : "export-shape",
+        observedV5.has(key)
+          ? "observed"
+          : appCodeV5.has(key)
+            ? "app-code"
+            : uiLabelV5.has(key)
+              ? "ui-label"
+              : "export-shape",
         `Field ${key} has the wrong evidence`,
       );
     }

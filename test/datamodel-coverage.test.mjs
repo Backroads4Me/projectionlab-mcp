@@ -1,8 +1,10 @@
-// Every plan path a ProjectionLab 5 plan stores has a data model entry.
+// Every path a ProjectionLab 5 plan or the account settings store has a data
+// model entry.
 //
 // test/fixtures/v5-plan-paths.txt lists `scope|path` pairs: the paths found in
-// ProjectionLab 5 plans, plus the paths the app writes only once a setting is
-// turned on. It holds key names only. Array items and id-keyed maps appear as
+// ProjectionLab 5 plans, the paths the app writes only once a setting is
+// turned on, and the account-level settings the settings survey recorded. It
+// holds key names only. Array items and id-keyed maps appear as
 // `*`, and a switched-off copy keeps its leading underscore.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -42,7 +44,7 @@ test("the path fixture is not empty and holds no values", () => {
   }
 });
 
-test("every ProjectionLab 5 plan path has a data model entry", () => {
+test("every ProjectionLab 5 stored path has a data model entry", () => {
   const missing = pairs
     .filter(([scope, path]) => !coveringEntry(scope, path))
     .map(([scope, path]) => `${scope}|${path}`);

@@ -246,6 +246,17 @@ priorities|owner
 priorities|start.type
 priorities|start.value
 priorities|type
+settings|effectiveTaxRate.income.nonTaxableCapitalWithdrawals
+settings|effectiveTaxRate.income.nonTaxableSaleProceeds
+settings|effectiveTaxRate.income.taxFreeDistributions
+settings|effectiveTaxRate.tax.local
+settings|effectiveTaxRate.tax.property
+settings|layout.cardDensity
+settings|montecarlo.chart.type
+settings|spending.consumerDebtPrincipal
+settings|spending.mortgage
+settings|spending.mortgagePrincipal
+settings|spending.taxes
 variables|alignment.date
 variables|alignment.type
 variables|assumptionsMode

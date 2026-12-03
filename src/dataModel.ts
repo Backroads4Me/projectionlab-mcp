@@ -2510,7 +2510,39 @@ const MILESTONE_SURVEY_FIELDS: Record<string, DataModelField> = {
   version: exportShape('Milestone format version; observed "0.2".'),
 };
 
+// Account-level settings: one value for every plan. The metric switches were
+// seen in their drawers and in the settings store, and not changed.
+const METRICS = "Plan Settings > Metrics > Global Metrics";
+const metricSwitch = (description: string, label: string, drawer: string): DataModelField => ({
+  description,
+  evidence: "ui-label",
+  note: "Account level: applies to every plan.",
+  ...at(label, `${METRICS} > ${drawer}`),
+});
+const SETTINGS_SURVEY_FIELDS: Record<string, DataModelField> = {
+  "layout.cardDensity": observed("Card layout of the Drawdown Order list.", {
+    allowedValues: ["default", "compact"],
+    note: "Account level: applies to every plan.",
+    ...at("Default View / Compact View", "Optimize > Drawdown > Drawdown Order (menu)"),
+  }),
+  "montecarlo.chart.type": observed("Chance of Success chart type.", {
+    allowedValues: ["line", "fan"],
+    note: '"line" is Line Chart and "fan" Fan Chart. Account level: applies to every plan.',
+    ...at("Chart type", `${CHANCE}, chart card`),
+  }),
+  "spending.taxes": metricSwitch("Whether tax liability counts as spending.", "Tax Liability", "Spending"),
+  "spending.mortgage": metricSwitch("Whether mortgage payments count as spending.", "Mortgage Payments", "Spending"),
+  "spending.mortgagePrincipal": metricSwitch("Whether mortgage principal counts as spending.", "Mortgage Principal", "Spending"),
+  "spending.consumerDebtPrincipal": metricSwitch("Whether consumer debt principal counts as spending.", "Consumer Debt Principal", "Spending"),
+  "effectiveTaxRate.income.nonTaxableCapitalWithdrawals": metricSwitch("Whether return of capital counts toward total income in the effective tax rate.", "Return of Capital", "Effective Tax Rate"),
+  "effectiveTaxRate.income.nonTaxableSaleProceeds": metricSwitch("Whether non-taxable sale proceeds count toward total income in the effective tax rate.", "Non-Taxable Sale Proceeds", "Effective Tax Rate"),
+  "effectiveTaxRate.income.taxFreeDistributions": metricSwitch("Whether tax-free distributions count toward total income in the effective tax rate.", "Tax-Free Distributions", "Effective Tax Rate"),
+  "effectiveTaxRate.tax.local": metricSwitch("Whether local income tax counts as tax in the effective tax rate.", "Local Income Tax", "Effective Tax Rate"),
+  "effectiveTaxRate.tax.property": metricSwitch("Whether property tax counts as tax in the effective tax rate.", "Property Tax", "Effective Tax Rate"),
+};
+
 const V5_SURVEY_FIELDS: Readonly<Record<string, Record<string, DataModelField>>> = {
+  settings: SETTINGS_SURVEY_FIELDS,
   variables: VARIABLES_SURVEY_FIELDS,
   montecarlo: MONTECARLO_SURVEY_FIELDS,
   withdrawalStrategy: WITHDRAWAL_LIMIT_FIELDS,

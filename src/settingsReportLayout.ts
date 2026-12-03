@@ -434,6 +434,7 @@ export const REPORT_TOPICS: readonly ReportTopic[] = [
     title: "Wealth and transaction taxes",
     tier: "advanced",
     section: "variables",
+    appliesWhen: [CUSTOM_TAXES],
     rows: [
       { path: "wealthTaxMode", name: "Wealth tax mode" },
       { path: "wealthTaxRate", name: "Wealth tax rate" },

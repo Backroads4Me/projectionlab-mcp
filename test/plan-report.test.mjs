@@ -338,7 +338,7 @@ test("an asset lists its start, end and repeat settings first", async () => {
     .split("\n")
     .filter((line) => line.startsWith("| ") && !/^\| (Setting|---) /.test(line))
     .map((line) => line.split(" | ")[0].slice(2));
-  assert.deepEqual(cabin.slice(0, 4), ["*Start*", "*End*", "Repeat", "*Repeat interval*"]);
+  assert.deepEqual(cabin.slice(0, 4), ["*Start*", "*End*", "Repeat", "Interval"]);
 });
 
 test("the plan settings leave out withdrawal shielding and blending", async () => {

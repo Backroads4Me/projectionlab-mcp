@@ -166,8 +166,8 @@ test("combined rows read references, account names, and withdrawal bounds", asyn
   const text = await report({ planIdentifier: "Retire Early" });
   assert.match(text, /\| \*Bond account order\* \| Brokerage \|/);
   const strategy = block(text, "### Withdrawal strategy: Initial Percentage");
-  assert.match(strategy, /\| \*Minimum withdrawal\* \| \$10,000 in today's dollars \|/);
-  assert.match(strategy, /\| \*Maximum withdrawal\* \| Off \|/);
+  assert.match(strategy, /\| Minimum Yearly Withdrawal \| \$10,000 in today's dollars \|/);
+  assert.match(strategy, /\| Maximum Yearly Withdrawal \| Off \|/);
   assert.doesNotMatch(text, /minEnabled|maxType/);
 
   const main = await report({ planIdentifier: "Main Plan" });
@@ -227,22 +227,25 @@ test("custom tax inputs are not in effect while taxes are estimated", async () =
   const plan = data.documents.plans[0];
   Object.assign(plan.variables, {
     estimateTaxes: true,
-    incomeTaxMode: "flat",
+    incomeTaxMode: "fixed",
     effectiveIncomeTaxRate: 12,
-    capGainsMode: "flat",
+    capGainsMode: "fixed",
     capGainsTaxRate: 15,
     medicare: true,
   });
   const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
   const unused = block(text, "## Not in effect with the current choices");
-  assert.match(unused, /\| \*Effective income tax rate\* \| 12 \| \*Estimate taxes\* is Off \|/);
-  assert.match(unused, /\*Capital gains tax rate\*/);
+  assert.match(
+    unused,
+    /\| Effective Income Tax Rate \| 12% \| \*Estimate taxes\* is Off and Income Tax \(Fixed \/ Custom\) is Fixed \|/,
+  );
+  assert.match(unused, /\| Capital Gains Tax Rate \| 15% \|/);
   assert.doesNotMatch(unused, /\*Medicare\*/);
 
   plan.variables.estimateTaxes = false;
   const custom = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
-  assert.doesNotMatch(custom, /Effective income tax rate\* \| 12 \| \*Estimate/);
-  assert.match(custom, /\| \*Effective income tax rate\* \| 12 \|/);
+  assert.doesNotMatch(custom, /Effective Income Tax Rate \| 12% \| \*Estimate/);
+  assert.match(custom, /\| Effective Income Tax Rate \| 12% \|/);
 });
 
 test("settings the current choices leave unused move to Not in effect", async () => {

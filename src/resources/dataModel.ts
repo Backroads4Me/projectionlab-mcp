@@ -66,7 +66,13 @@ export function renderDataModelMarkdown(): string {
     "Evidence tags: [export-shape] means the field and its value type appear in a " +
       "ProjectionLab 5 export; its meaning is not yet confirmed by a stored-value test. " +
       "[observed] means a value was set through the ProjectionLab 5 UI and the stored value " +
-      "was read back. Writes are refused only on [observed] option lists.",
+      "was read back. [app-code] means the field was read from ProjectionLab 5.0.0's shipped " +
+      "app code (its field registries, forms and simulation engine), not yet confirmed by a " +
+      "stored-value test. Writes are refused only on [observed] option lists. A field listed " +
+      "here can be absent from a plan until its setting is first changed in the app, so a " +
+      "plan's stored paths (get_plan_settings) are a subset of what is listed here. A field " +
+      "with an \"Enabled by\" condition has no effect while the condition does not hold, and " +
+      "the settings report lists it under \"Not in effect with the current choices\".",
     "",
   ];
   for (const group of DATA_MODEL_V5_GROUPS) {

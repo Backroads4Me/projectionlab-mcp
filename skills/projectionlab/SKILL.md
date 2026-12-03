@@ -189,8 +189,11 @@ narrowest read that answers the question.
   and advanced ones. Settings use their on-screen label where one is known and
   an italic descriptive name otherwise, with values as the app shows them.
   Settings the plan's current choices leave unused (a withdrawal rule that is
-  not selected, custom rate curves in fixed mode) are listed near the end
-  with the choice that would use them. Add
+  not selected, custom rate curves in fixed mode, the custom tax fields while
+  ProjectionLab estimates taxes) are listed near the end, under "Not in
+  effect with the current choices", with the choice that would use them.
+  Account ids, such as Roth conversion source accounts, show as the
+  account's name. Add
   `comparePlanIdentifier` for a second plan's column and a Differs marker, and
   `differencesOnly: true` to list only what differs. Show the report as
   returned. Like the plan report, it also saves a print-ready HTML copy

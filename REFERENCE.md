@@ -202,7 +202,10 @@ their JSON types. It lists only the paths the plan stores: a setting the user
 never changed, such as the Roth conversion annual cap
 (`variables.rothConversionStrategy.maxAnnualAmount`), can be absent.
 `projectionlab://data-model` lists every known setting, with its label and
-where it is in the app. Preview a path-level patch with
+where it is in the app. `projectionlab_get_settings_report` lists a setting the plan's current
+choices leave unused, such as a custom tax rate while ProjectionLab
+estimates taxes, under "Not in effect with the current choices", and shows
+account ids as account names. Preview a path-level patch with
 `projectionlab_update_plan_settings`, for example:
 
 ```json

@@ -1704,6 +1704,828 @@ const changeOverTime = (event: string) => ({
   "yearlyChange.limit": ["Maximum", `${event} > Change Over Time (Increase or Decrease)`],
 }) as const;
 
+// Fields from the ProjectionLab 5.0.0 settings survey (December 2026): each
+// observed entry was set in the app and read back from the plan store, each
+// app-code entry was read from the ProjectionLab 5.0.0 bundle, and each
+// export-shape entry is stored with no control found for it. They are merged
+// into DATA_MODEL_V5_GROUPS below, replacing an entry of the same path.
+const TAX_STRATEGY = "Optimize > Tax Strategy > Tax Strategy card";
+const GAIN_HARVESTING = "Optimize > Gain Harvesting > Gain Harvesting Settings";
+const SHIELDING = "Optimize > Drawdown > Withdrawal Shielding";
+const CHANCE = "Chance of Success";
+const REAL_ESTATE = ASSET_PLAN;
+const taxCard = (card: string, mode?: string) =>
+  `${TAX} > ${card}${mode ? ` (${mode})` : ""}`;
+const CUSTOM_TAX = "Custom Configuration";
+const CUSTOM_TAX_NOTE =
+  "Shown under Custom Configuration (estimateTaxes false). Stored, and ignored, while ProjectionLab estimates taxes.";
+
+const at = (uiLabel: string, uiLocation: string) => ({ uiLabel, uiLocation });
+const observed = (description: string, extra: Partial<DataModelField> = {}): DataModelField => ({
+  description,
+  ...extra,
+  evidence: "observed",
+});
+const appCode = (description: string, extra: Partial<DataModelField> = {}): DataModelField => ({
+  description,
+  ...extra,
+  evidence: "app-code",
+});
+const exportShape = (description: string, extra: Partial<DataModelField> = {}): DataModelField => ({
+  description,
+  ...extra,
+  evidence: "export-shape",
+});
+
+const UNITS_WITH_GROW = ["$", "today$", "grow$"] as const;
+const UNITS_MONEY = ["$", "today$"] as const;
+const UNITS_MONEY_OR_PERCENT = ["$", "today$", "%"] as const;
+const UNITS_NOTE =
+  '"$" is Actual Currency, "today$" Today\'s Currency, "grow$" Grow from Today and "%" a percent of the value.';
+const BRACKETS_NOTE =
+  "Array of { rate, start, end }: rate in whole percent, start and end in dollars. Every bracket but the last stores end; the last runs on (\"Or more\").";
+const TIME_RANGE_NOTE =
+  'Absent with no time range ("any time during the plan"). "+ Add time range" writes start { "type": "keyword", "value": "beforeCurrentYear" } and end { "type": "keyword", "value": "endOfPlan", "modifier": "include" }. ' +
+  ROTH_TIME_NOTE;
+const LEGACY_ACCOUNT_LINK_NOTE =
+  "Residue in older items: ProjectionLab's schema 4.2 migration moved this to fundWithAccounts and routeToAccounts, and the app no longer reads it.";
+
+// The settings of one ProjectionLab 5 tax bracket table, stored under `prefix`.
+function bracketFields(
+  prefix: string,
+  location: string,
+  enabledBy: string,
+): Record<string, DataModelField> {
+  return {
+    [`${prefix}.brackets`]: observed("Tax brackets.", { enabledBy, note: BRACKETS_NOTE, ...at("Tax Brackets", location) }),
+    [`${prefix}.brackets.*.rate`]: observed("Tax rate of the bracket.", { units: PCT, ...at("Tax Rate", location) }),
+    [`${prefix}.brackets.*.start`]: observed("Income the bracket starts at.", { units: DOLLARS, ...at("Bracket Start", location) }),
+    [`${prefix}.brackets.*.end`]: observed("Income the bracket ends at; absent on the last bracket.", { units: DOLLARS }),
+  };
+}
+
+// The rate curves of the Rates page's Advanced mode and the Historical mode
+// modifiers, for each rate.
+const RATE_NAMES: ReadonlyArray<readonly [key: string, label: string]> = [
+  ["inflation", "Inflation Rate"],
+  ["investmentReturn", "Stock Growth Rate"],
+  ["dividendRate", "Stock Dividend Yield"],
+  ["bondInvestmentReturn", "Bond Growth Rate"],
+  ["bondDividendRate", "Bond Yield"],
+];
+const RATE_CURVE_FIELDS: Record<string, DataModelField> = Object.fromEntries(
+  RATE_NAMES.flatMap(([key, label]) => [
+    [
+      `${key}Modifier`,
+      observed(`Shift applied to the historical ${label.toLowerCase()} each year.`, {
+        units: PCT,
+        enabledBy: 'assumptionsMode "historical"',
+        ...at(`${label} Modifier`, `${RATES} (Historical mode)`),
+      }),
+    ],
+    [
+      `${key}Custom.type`,
+      observed(`Unit of the ${label.toLowerCase()} curve.`, {
+        enabledBy: 'assumptionsMode "custom"',
+        note: 'Observed "%".',
+      }),
+    ],
+    [
+      `${key}Custom.data`,
+      observed(`The ${label.toLowerCase()} curve, as an array of { x, y } points.`, {
+        enabledBy: 'assumptionsMode "custom"',
+        note: "x is the plan year counted from 1 (the editor shows calendar years); y is the rate in whole percent.",
+        ...at(`${label} (Edit)`, `${RATES} (Advanced mode)`),
+      }),
+    ],
+  ]),
+);
+
+const VARIABLES_SURVEY_FIELDS: Record<string, DataModelField> = {
+  ...RATE_CURVE_FIELDS,
+  usDependentCareCredit: observed("Whether the US dependent care credit is in this plan's tax calculations.", {
+    enabledBy: "estimateTaxes",
+    note: "Absent reads as on. Switching it off stores false; switching it back on deletes the key.",
+    ...at("Dependent Care Credit", taxCard("Assumptions", "Estimate for Me")),
+  }),
+  incomeTaxMode: observed("How income tax is configured.", {
+    allowedValues: ["fixed", "custom"],
+    note: CUSTOM_TAX_NOTE,
+    ...at("Income Tax (Fixed / Custom)", taxCard("Income Tax", CUSTOM_TAX)),
+  }),
+  effectiveIncomeTaxRate: observed("Flat income tax rate.", {
+    units: PCT,
+    enabledBy: 'incomeTaxMode "fixed"',
+    ...at("Effective Income Tax Rate", taxCard("Income Tax", `${CUSTOM_TAX}, Fixed`)),
+  }),
+  incomeTaxNational: observed("The national income tax: { name, icon, standardDeduction, brackets }.", {
+    enabledBy: 'incomeTaxMode "custom"',
+    note: "The Tax Strategy bracket list follows these brackets.",
+  }),
+  "incomeTaxNational.name": observed('Name of the national income tax, "National Income Tax".'),
+  "incomeTaxNational.icon": observed('Icon of the national income tax, "mdi-flag".'),
+  "incomeTaxNational.standardDeduction": observed("Deduction before the national brackets apply.", {
+    enabledBy: 'incomeTaxMode "custom"',
+    units: DOLLARS,
+    ...at("Deduction", taxCard("Income Tax", `${CUSTOM_TAX}, Custom`)),
+  }),
+  ...bracketFields("incomeTaxNational", taxCard("Income Tax", `${CUSTOM_TAX}, Custom`), 'incomeTaxMode "custom"'),
+  incomeTaxExtra: observed("Additional income taxes, such as a state or city tax, as an array.", {
+    enabledBy: 'incomeTaxMode "custom"',
+    note: 'Add another kind of income tax appends { "name": "Additional Income Tax", "icon": "mdi-city-variant", "brackets": [], "standardDeduction": <number> }.',
+    ...at("Add another kind of income tax", taxCard("Income Tax", `${CUSTOM_TAX}, Custom`)),
+  }),
+  "incomeTaxExtra.*.name": observed("Name of the additional income tax."),
+  "incomeTaxExtra.*.icon": observed('Icon of the additional income tax, an "mdi-..." name.'),
+  "incomeTaxExtra.*.standardDeduction": observed("Deduction before this tax's brackets apply.", {
+    enabledBy: 'incomeTaxMode "custom"',
+    units: DOLLARS,
+    ...at("Deduction", taxCard("Income Tax", `${CUSTOM_TAX}, Custom, additional tax`)),
+  }),
+  ...bracketFields("incomeTaxExtra.*", taxCard("Income Tax", `${CUSTOM_TAX}, Custom, additional tax`), 'incomeTaxMode "custom"'),
+  "incomeTaxExtra.*.notProgressive": observed("When true, only the highest applicable rate is used.", {
+    enabledBy: 'incomeTaxMode "custom"',
+    ...at("Brackets are not progressive", taxCard("Income Tax", `${CUSTOM_TAX}, Custom, additional tax > Advanced settings`)),
+  }),
+  "incomeTaxExtra.*.reducesTaxableIncome": observed("When true, this tax reduces national taxable income.", {
+    enabledBy: 'incomeTaxMode "custom"',
+    ...at("Reduces national taxable income", taxCard("Income Tax", `${CUSTOM_TAX}, Custom, additional tax > Advanced settings`)),
+  }),
+  "incomeTaxExtra.*.isPercentOfNationalIncomeTax": observed("When true, the rates are a percent of the national income tax.", {
+    enabledBy: 'incomeTaxMode "custom"',
+    note: "Hidden while reducesTaxableIncome is on.",
+    ...at("Rates are a percent of national income tax", taxCard("Income Tax", `${CUSTOM_TAX}, Custom, additional tax > Advanced settings`)),
+  }),
+  capGainsMode: observed("How capital gains tax is configured.", {
+    allowedValues: ["fixed", "custom"],
+    note: CUSTOM_TAX_NOTE,
+    ...at("Capital Gains Tax (Fixed / Custom)", taxCard("Capital Gains Tax", CUSTOM_TAX)),
+  }),
+  capGainsTaxRate: observed("Flat capital gains tax rate.", {
+    units: PCT,
+    enabledBy: 'capGainsMode "fixed"',
+    ...at("Capital Gains Tax Rate", taxCard("Capital Gains Tax", `${CUSTOM_TAX}, Fixed`)),
+  }),
+  capGainsTaxAsIncome: observed("When true, capital gains are added to income and taxed as income.", {
+    enabledBy: 'capGainsMode "custom"',
+    note: "On hides the capital gains brackets.",
+    ...at("Tax as Income", taxCard("Capital Gains Tax", `${CUSTOM_TAX}, Custom`)),
+  }),
+  capGainsTaxablePercent: observed("Share of capital gains that is taxable.", {
+    units: PCT,
+    enabledBy: 'capGainsMode "custom"',
+    ...at("Taxable Percentage", taxCard("Capital Gains Tax", `${CUSTOM_TAX}, Custom`)),
+  }),
+  ...bracketFields("capGains", taxCard("Capital Gains Tax", `${CUSTOM_TAX}, Custom`), 'capGainsMode "custom"'),
+  "capGains.offset": observed("Where the capital gains brackets start.", {
+    enabledBy: 'capGainsMode "custom"',
+    allowedValues: ["income", "none"],
+    note: '"income" is Added to Income ("Brackets will be computed on top of taxable income"); "none" is No Offset.',
+    ...at("Bracket Source", taxCard("Capital Gains Tax", `${CUSTOM_TAX}, Custom > Advanced settings`)),
+  }),
+  "capGains.allowance": observed("Capital gains free of tax each year.", {
+    enabledBy: 'capGainsMode "custom"',
+    units: DOLLARS,
+    ...at("Allowance", taxCard("Capital Gains Tax", `${CUSTOM_TAX}, Custom > Advanced settings`)),
+  }),
+  "capGains.notProgressive": observed("When true, only the highest applicable capital gains rate is used.", {
+    enabledBy: 'capGainsMode "custom"',
+    ...at("Brackets are not progressive", taxCard("Capital Gains Tax", `${CUSTOM_TAX}, Custom > Advanced settings`)),
+  }),
+  dividendTaxMode: observed("How stock dividends are taxed.", {
+    allowedValues: ["income", "capGains", "fixed", "custom"],
+    note: CUSTOM_TAX_NOTE + " " + '"income" is Income Tax Rate, "capGains" Cap. Gains Rate, "fixed" Fixed Rate, "custom" Custom.',
+    ...at("Tax stock dividends at", taxCard("Dividend Treatment", CUSTOM_TAX)),
+  }),
+  dividendTaxRate: observed("Flat tax rate on stock dividends.", {
+    units: PCT,
+    enabledBy: 'dividendTaxMode "fixed"',
+    ...at("Dividend Tax Rate", taxCard("Dividend Treatment", `${CUSTOM_TAX}, stock Fixed Rate`)),
+  }),
+  ...bracketFields("dividendTax", taxCard("Dividend Treatment", `${CUSTOM_TAX}, stock Custom`), 'dividendTaxMode "custom"'),
+  "dividendTax.offset": observed("Where the stock dividend brackets start.", {
+    enabledBy: 'dividendTaxMode "custom"',
+    allowedValues: ["income", "none"],
+    note: 'As capGains.offset: "income" is Added to Income, "none" No Offset.',
+    ...at("Bracket Source", taxCard("Dividend Treatment", `${CUSTOM_TAX}, stock Custom > Advanced settings`)),
+  }),
+  "dividendTax.allowance": observed("Stock dividends free of tax each year.", {
+    enabledBy: 'dividendTaxMode "custom"',
+    units: DOLLARS,
+    ...at("Allowance", taxCard("Dividend Treatment", `${CUSTOM_TAX}, stock Custom > Advanced settings`)),
+  }),
+  bondDividendTaxMode: observed("How bond dividends are taxed.", {
+    allowedValues: ["income", "capGains", "fixed", "custom"],
+    note: CUSTOM_TAX_NOTE + " " + '"income" is Income Tax Rate, "capGains" Cap. Gains Rate, "fixed" Fixed Rate, "custom" Custom.',
+    ...at("Tax bond dividends at", taxCard("Dividend Treatment", CUSTOM_TAX)),
+  }),
+  bondDividendTaxRate: observed("Flat tax rate on bond dividends.", {
+    units: PCT,
+    enabledBy: 'bondDividendTaxMode "fixed"',
+    ...at("Bond Dividend Tax Rate", taxCard("Dividend Treatment", `${CUSTOM_TAX}, bond Fixed Rate`)),
+  }),
+  ...bracketFields("bondDividendTax", taxCard("Dividend Treatment", `${CUSTOM_TAX}, bond Custom`), 'bondDividendTaxMode "custom"'),
+  "bondDividendTax.offset": observed("Where the bond dividend brackets start.", {
+    enabledBy: 'bondDividendTaxMode "custom"',
+    allowedValues: ["income", "none"],
+    note: 'As capGains.offset: "income" is Added to Income, "none" No Offset.',
+    ...at("Bracket Source", taxCard("Dividend Treatment", `${CUSTOM_TAX}, bond Custom > Advanced settings`)),
+  }),
+  fttMode: observed("Whether a financial transaction tax applies.", {
+    allowedValues: ["none", "fixed"],
+    note: CUSTOM_TAX_NOTE,
+    ...at("Financial Transaction Tax (None / Fixed Rate)", taxCard("Financial Transaction Tax", CUSTOM_TAX)),
+  }),
+  fttRate: observed("Financial transaction tax rate.", {
+    units: PCT,
+    enabledBy: 'fttMode "fixed"',
+    note: "Write 0.2 for 0.2%.",
+    ...at("FTT Rate", taxCard("Financial Transaction Tax", `${CUSTOM_TAX}, Fixed Rate`)),
+  }),
+  fttTaxableEvent: observed("Which trades the financial transaction tax applies to.", {
+    allowedValues: ["buy", "sell", "buy-sell"],
+    enabledBy: 'fttMode "fixed"',
+    note: '"buy" is Purchase, "sell" Sale, "buy-sell" Purchase and Sale.',
+    ...at("Apply FTT At", taxCard("Financial Transaction Tax", `${CUSTOM_TAX}, Fixed Rate`)),
+  }),
+  wealthTaxMode: observed("Whether and how a wealth tax applies.", {
+    allowedValues: ["none", "fixed", "custom"],
+    note: CUSTOM_TAX_NOTE + " " + '"fixed" is Fixed % of Net Worth.',
+    ...at("Wealth Tax (None / Fixed % of Net Worth / Custom)", taxCard("Wealth Tax", CUSTOM_TAX)),
+  }),
+  wealthTaxMetric: observed("What the wealth tax is levied on.", {
+    allowedValues: ["netWorth", "liquidNetWorth"],
+    enabledBy: 'wealthTaxMode "fixed" or "custom"',
+    ...at("Metric to Tax", taxCard("Wealth Tax", `${CUSTOM_TAX}, Fixed or Custom`)),
+  }),
+  wealthTaxRate: observed("Flat yearly wealth tax rate.", {
+    units: PCT,
+    enabledBy: 'wealthTaxMode "fixed"',
+    note: "Write 0.5 for 0.5%.",
+    ...at("Wealth Tax Rate", taxCard("Wealth Tax", `${CUSTOM_TAX}, Fixed`)),
+  }),
+  "wealthTax.standardDeduction": observed("Wealth free of the wealth tax.", {
+    units: DOLLARS,
+    enabledBy: 'wealthTaxMode "custom"',
+    ...at("Deduction", taxCard("Wealth Tax", `${CUSTOM_TAX}, Custom`)),
+  }),
+  "wealthTax.allowance": observed("Wealth tax allowance.", {
+    units: DOLLARS,
+    enabledBy: 'wealthTaxMode "custom"',
+  }),
+  ...bracketFields("wealthTax", taxCard("Wealth Tax", `${CUSTOM_TAX}, Custom`), 'wealthTaxMode "custom"'),
+  "wealthTax.notProgressive": observed("When true, only the highest applicable wealth tax rate is used.", {
+    enabledBy: 'wealthTaxMode "custom"',
+    note: "Absent until first set.",
+    ...at("Brackets are not progressive", taxCard("Wealth Tax", `${CUSTOM_TAX}, Custom > Advanced settings`)),
+  }),
+  irmaa: exportShape("Stored boolean with no control on the Tax page in either Tax Estimation mode."),
+  medicare: exportShape("Stored boolean with no control on the Tax page in either Tax Estimation mode."),
+  tcjaReversion: exportShape("Stored boolean with no control on the Tax page in either Tax Estimation mode."),
+  localIncomeTaxRate: exportShape("Stored local income tax rate with no control found on the Tax page."),
+  showFutureDollars: exportShape("Stored display flag with no control found on the settings pages."),
+  showRothConversionIcons: exportShape("Stored display flag with no control found on the settings pages."),
+  projectFrom: exportShape('Where the projection starts; observed "now". No control found on the settings pages.'),
+  startDate: exportShape('Plan start date, "YYYY-MM-DD". No control found on the settings pages.'),
+  "taxStrategy.enabled": observed("Whether the Tax Strategy is on.", {
+    note: "Absent until first switched, and absent reads as on. Off keeps every other taxStrategy key.",
+    ...at("Off / On", TAX_STRATEGY),
+  }),
+  "taxStrategy.type": observed("What the Tax Strategy fills up to each year.", {
+    allowedValues: ["bracket", "irmaa", "federalPovertyLevel", "income"],
+    enabledBy: "taxStrategy.enabled",
+    note:
+      '"bracket" is Tax Bracket, "irmaa" IRMAA Cliff, "federalPovertyLevel" ACA / FPL, "income" Income Target. Leaving "bracket" deletes bracketRate and returning writes 0.1; "income" adds incomeThreshold and incomeThresholdType and leaving it deletes both.',
+    ...at("Target", TAX_STRATEGY),
+  }),
+  "taxStrategy.incomeThreshold": observed("Income the Tax Strategy fills up to, adjusted for inflation.", {
+    units: DOLLARS,
+    enabledBy: 'taxStrategy.type "income"',
+    ...at("Income Target", TAX_STRATEGY),
+  }),
+  "taxStrategy.incomeThresholdType": observed("Unit of taxStrategy.incomeThreshold.", {
+    enabledBy: 'taxStrategy.type "income"',
+    note: 'Observed "today$".',
+  }),
+  "taxStrategy.start": observed("Start of the Tax Strategy's time range.", {
+    enabledBy: "taxStrategy.enabled",
+    note: TIME_RANGE_NOTE,
+    ...at("Time Range Start", TAX_STRATEGY),
+  }),
+  "taxStrategy.end": observed("End of the Tax Strategy's time range.", {
+    enabledBy: "taxStrategy.enabled",
+    note: 'Absent with no time range. The Start menu\'s "Remove time range" deletes start and end.',
+    ...at("Time Range End", TAX_STRATEGY),
+  }),
+  "gainHarvestingStrategy.capGainsBracketRate": observed("Capital gains bracket that gain harvesting fills.", {
+    units: FRAC,
+    enabledBy: "gainHarvestingStrategy.enabled",
+    note: "0 is 0% (Tax-Free Threshold) and 0.15 is 15%. Absent until a bracket other than the default is picked.",
+    ...at("Bracket Target", GAIN_HARVESTING),
+  }),
+  "gainHarvestingStrategy.sourceAccountIds": observed("Taxable accounts gain harvesting sells from.", {
+    enabledBy: "gainHarvestingStrategy.enabled",
+    note: "Absent until Specific Accounts is first chosen; then an array of plan account event ids (accounts.events[].id), and null after All Taxable is chosen again.",
+    ...at("Source Accounts", GAIN_HARVESTING),
+  }),
+  "gainHarvestingStrategy.start": observed("Start of gain harvesting's time range.", {
+    enabledBy: "gainHarvestingStrategy.enabled",
+    note: TIME_RANGE_NOTE,
+    ...at("Time Range Start", GAIN_HARVESTING),
+  }),
+  "gainHarvestingStrategy.end": observed("End of gain harvesting's time range.", {
+    enabledBy: "gainHarvestingStrategy.enabled",
+    note: "Absent with no time range.",
+    ...at("Time Range End", GAIN_HARVESTING),
+  }),
+  "gainHarvestingStrategy.maxAnnualGain": observed("Most gain harvested in a year.", {
+    units: DOLLARS,
+    enabledBy: "gainHarvestingStrategy.enabled",
+    note: 'Absent with no cap ("No annual cap").',
+    ...at("Annual Cap", GAIN_HARVESTING),
+  }),
+  "drawdownBlendingStrategy.start": observed("Start of withdrawal shielding's time range.", {
+    enabledBy: "drawdownBlendingStrategy.enabled",
+    note: TIME_RANGE_NOTE,
+    ...at("Time Range Start", SHIELDING),
+  }),
+  "drawdownBlendingStrategy.end": observed("End of withdrawal shielding's time range.", {
+    enabledBy: "drawdownBlendingStrategy.enabled",
+    note: 'Absent with no time range. "Reset Withdrawal Shielding" deletes start and end and keeps enabled.',
+    ...at("Time Range End", SHIELDING),
+  }),
+};
+
+const MC_METRICS = ["netWorth", "liquidNetWorth", "expenses", "drawdown", "wr"] as const;
+const MC_METRICS_NOTE =
+  '"netWorth" is Net Worth, "liquidNetWorth" Liquid Net Worth, "expenses" Expenses, "drawdown" Withdrawals, "wr" Withdrawal Rate.';
+const MONTECARLO_SURVEY_FIELDS: Record<string, DataModelField> = {
+  metric: observed("Metric the Chance of Success chart plots.", {
+    allowedValues: MC_METRICS,
+    note: MC_METRICS_NOTE,
+    ...at("Chart metric", `${CHANCE}, chart card (after a run)`),
+  }),
+  statsMetric: observed("Metric the Chance of Success statistics card reports.", {
+    allowedValues: MC_METRICS,
+    note: MC_METRICS_NOTE,
+    ...at("Stats metric", `${CHANCE}, statistics card (after a run)`),
+  }),
+  splitPoint: observed("Milestone the statistics card reports the metric at.", {
+    note: 'A milestone id, such as "retirement".',
+    ...at("Stats split point (the milestone after \"at\")", `${CHANCE}, statistics card (after a run)`),
+  }),
+  splitPointModifier: observed('Modifier of splitPoint; observed "include", with no control.'),
+};
+
+const LIMITED_STRATEGIES: ReadonlyArray<readonly [key: string, name: string]> = [
+  ["initial-%", "Initial Percentage"],
+  ["fixed-%", "Fixed Percentage"],
+  ["kitces-ratchet", "Ratcheting Safe Withdrawal Rate"],
+  ["vpw", "Variable Percentage Withdrawal (VPW)"],
+  ["1/N", "1 / YearsRemaining"],
+  ["clyatt-95%", "Clyatt 95% Rule"],
+  ["guyton-klinger", "Guyton-Klinger"],
+];
+const WITHDRAWAL_LIMIT_FIELDS: Record<string, DataModelField> = Object.fromEntries(
+  LIMITED_STRATEGIES.flatMap(([key, name]) =>
+    (
+      [
+        ["min", "Minimum", "floor under"],
+        ["max", "Maximum", "ceiling over"],
+      ] as const
+    ).flatMap(([field, label, role]) => [
+      [
+        `${key}.${field}Enabled`,
+        observed(`Whether the ${label.toLowerCase()} yearly withdrawal applies.`, {
+          note: `Applies with withdrawalStrategy.enabled and strategy "${key}". Off keeps ${field} and ${field}Type.`,
+          ...at(`${label} Yearly Withdrawal`, strategyAt(name)),
+        }),
+      ],
+      [
+        `${key}.${field}`,
+        observed(`A ${role} the strategized yearly withdrawal.`, {
+          note: `Applies while ${field}Enabled is true. Dollars, or whole percent of the starting balance when ${field}Type is "%".`,
+          ...at(`${label} Yearly Withdrawal`, `${strategyAt(name)} (switch on, then ${label})`),
+        }),
+      ],
+      [
+        `${key}.${field}Type`,
+        observed(`Unit of ${key}.${field}.`, {
+          allowedValues: UNITS_MONEY_OR_PERCENT,
+          note: '"$" is Actual Currency, "today$" Today\'s Currency, "%" Percent of Starting Balance.',
+          ...at(`${label} currency menu`, strategyAt(name)),
+        }),
+      ],
+    ]),
+  ),
+);
+
+// Fields every plan event carries, set outside its form.
+const EVENT_COMMON_FIELDS: Record<string, DataModelField> = {
+  hidden: appCode("When true, the event is deactivated and the simulation skips it.", {
+    note: "Set by the card menu's Deactivate and Reactivate.",
+  }),
+  icon: appCode('Header icon, an "mdi-..." name, chosen with the icon picker.'),
+  customIcon: appCode("Stored flag that the current app code does not read."),
+};
+
+const MONEY_FREQUENCIES = [
+  "yearly",
+  "yearly-lump-sum",
+  "quarterly",
+  "monthly",
+  "bi-weekly",
+  "weekly",
+  "daily",
+  "once",
+] as const;
+const FREQUENCY_NOTE =
+  '"yearly" is Yearly, "yearly-lump-sum" Once Per Year, "bi-weekly" Bi-Weekly and "once" Once.';
+
+// Income and expense fields the two drawers share.
+function cashFlowFields(event: string): Record<string, DataModelField> {
+  return {
+    ...EVENT_COMMON_FIELDS,
+    amountType: observed("Unit of amount.", {
+      allowedValues: UNITS_WITH_GROW,
+      note: UNITS_NOTE,
+      ...at("Amount units", `${event}, drawer header`),
+    }),
+    "yearlyChange.limitEnabled": observed("Whether yearlyChange.limit applies.", {
+      note: "The Maximum menu's None stores false; Actual Currency and Today's Currency store true.",
+      ...at("Maximum", `${event} > Change Over Time`),
+    }),
+    "yearlyChange.amountType": exportShape('Unit of yearlyChange.amount; observed "today$".'),
+    displaySection: appCode('Plan list section an "other" item shows under, such as "healthcare".'),
+    routeToAccounts: observed("Plan account event ids the money goes to.", {
+      note: "Automatic: absent. Specific Account: an array of accounts.events[].id values.",
+      ...at("Destination", `${event} > Send To`),
+    }),
+    fundWithAccount: appCode("Legacy account link.", { note: LEGACY_ACCOUNT_LINK_NOTE }),
+    modifyAccount: appCode("Legacy account link.", { note: LEGACY_ACCOUNT_LINK_NOTE }),
+  };
+}
+
+const INCOME_SURVEY_FIELDS: Record<string, DataModelField> = {
+  ...cashFlowFields(INCOME),
+  frequency: observed("How often amount is paid.", {
+    note: `Social Security offers Yearly, Quarterly, Monthly, Bi-Weekly, Weekly, Daily and Once; other income types were not exercised. ${FREQUENCY_NOTE}`,
+    ...at("Amount frequency", `${INCOME}, drawer header`),
+  }),
+  taxCharacter: observed("How the income is taxed.", {
+    allowedValues: ["auto", "wage", "selfEmployment", "ordinary", "dividend", "capGains"],
+    note: "Social Security shows Ordinary, fixed.",
+    ...at("Type", `${INCOME} > Tax Handling`),
+  }),
+  withholdingMode: observed("How tax is withheld from the income.", {
+    allowedValues: ["auto", "fixed", "none"],
+    note: '"fixed" adds withholdingRate and leaving it deletes withholdingRate. Social Security without the key shows None.',
+    ...at("Withholding", `${INCOME} > Tax Handling`),
+  }),
+  withholdingRate: observed("Withholding rate.", {
+    enabledBy: 'withholdingMode "fixed"',
+    ...at("Withholding rate", `${INCOME} > Tax Handling (Fixed Rate)`),
+  }),
+  isPassiveIncome: observed("Whether the income is passive for tax purposes.", {
+    note: "Auto: absent. Yes: true. No: false.",
+    ...at("Passive", `${INCOME} > Tax Handling`),
+  }),
+  taxExempt: observed("Where the income is exempt from tax.", {
+    note: 'Off: false. On: an array of "federal", "state" and "local", starting as [].',
+    ...at("Tax-Exempt / Exempt In", `${INCOME} > Tax Handling`),
+  }),
+  repeat: observed("Whether the income recurs.", {
+    note: "On writes the Recurrence fields; off deletes them.",
+    ...at("Repeat", `${INCOME} > Recurrence`),
+  }),
+};
+
+const EXPENSE_SURVEY_FIELDS: Record<string, DataModelField> = {
+  ...cashFlowFields(EXPENSE),
+  frequency: observed("How often amount is paid.", {
+    allowedValues: MONEY_FREQUENCIES,
+    note: FREQUENCY_NOTE,
+    ...at("Amount frequency", `${EXPENSE}, drawer header`),
+  }),
+  taxDeductible: observed("Where the expense is tax-deductible.", {
+    note:
+      'Tax Handling Auto: absent. Manual writes ["federal", "state"]. The Tax-Deductible switch off stores false; on, an array of "federal", "state" and "local". Healthcare type "aca" deletes it.',
+    ...at("Tax-Deductible / Jurisdictions", `${EXPENSE} > Healthcare Type or Tax Options`),
+  }),
+  itemized: observed("Whether the deduction is itemized only.", {
+    enabledBy: "taxDeductible",
+    note: 'Tax Handling Auto: absent. Healthcare type "aca" deletes it.',
+    ...at("Itemized Only", `${EXPENSE} > Healthcare Type`),
+  }),
+  deductFromIncomeId: observed("Income event the expense is deducted from as a payroll deduction.", {
+    note: "An income.events[].id; absent with Payroll Deduction off.",
+    ...at("Payroll Deduction / Deduct From", `${EXPENSE} > Pay From`),
+  }),
+  discretionaryPercent: observed("Discretionary share of a hybrid expense.", {
+    enabledBy: 'spendingType "hybrid"',
+    note: 'Added by spendingType "hybrid" and deleted on leaving it.',
+    ...at("Discretionary Portion", `${EXPENSE} > Flexibility (Hybrid)`),
+  }),
+  generated: appCode("Marks an expense ProjectionLab generates and manages, such as Medicare."),
+  "_meta.deletion": appCode('"locked" on generated expenses, which cannot be deleted.'),
+  partAPremium: appCode("Monthly Medicare Part A premium.", { units: DOLLARS, note: "Default 0." }),
+  partBPremium: appCode("Optional monthly Medicare Part B premium override.", { units: DOLLARS }),
+  partDPremium: appCode("Optional monthly Medicare Part D premium override.", { units: DOLLARS }),
+  supplementalType: appCode("Medicare supplemental coverage.", {
+    allowedValues: ["none", "medigap", "medicare-advantage"],
+    ...at("Supplemental Type", `${EXPENSE} (Medicare)`),
+  }),
+  supplementalPremium: appCode("Monthly premium of the supplemental coverage.", { units: DOLLARS }),
+  healthcareInflationModifier: appCode("Medical inflation above general inflation.", {
+    units: PCT,
+    note: "Default 2.",
+    ...at("Medical Inflation Modifier", `${EXPENSE} (Medicare)`),
+  }),
+};
+
+const realEstateUnits = (
+  field: string,
+  label: string,
+  page: string,
+  values: readonly string[],
+): DataModelField =>
+  observed(`Unit of ${field}.`, {
+    allowedValues: values,
+    note: UNITS_NOTE,
+    ...at(`${label} units`, `${REAL_ESTATE} > ${page}`),
+  });
+
+const ASSET_SURVEY_FIELDS: Record<string, DataModelField> = {
+  ...EVENT_COMMON_FIELDS,
+  owner: observed("Who owns the asset.", {
+    allowedValues: ["me", "spouse", "joint"],
+    ...at("Who owns it", `${REAL_ESTATE}, drawer header`),
+  }),
+  "start.value": exportShape("Value of the start reference."),
+  "start.modifier": exportShape("Modifier of the start reference.", { note: TIMING_NOTE }),
+  "end.value": observed("Value of the end reference: the sale timing.", {
+    note: 'Sale Timing Now and Never store { "type": "keyword", "value": "now" | "never", "modifier": "include" }; a milestone stores its reference.',
+    ...at("Timing", `${REAL_ESTATE} > Sale`),
+  }),
+  "end.modifier": exportShape("Modifier of the end reference.", { note: TIMING_NOTE }),
+  valueType: realEstateUnits("value", "Market Value", "Purchase", UNITS_WITH_GROW),
+  purchasePriceType: realEstateUnits("purchasePrice", "Purchase Price", "Purchase", UNITS_WITH_GROW),
+  downPaymentType: realEstateUnits("downPayment", "Down Payment", "Financing", UNITS_MONEY),
+  monthlyPaymentType: realEstateUnits("monthlyPayment", "Monthly Payment", "Financing", UNITS_MONEY),
+  fundWithAccounts: observed("Plan account event ids that fund the purchase or down payment.", {
+    note: "Automatic: absent. Specific Account: an array of accounts.events[].id values.",
+    ...at("Funding Source / Down Payment Source", `${REAL_ESTATE} > Purchase or Financing`),
+  }),
+  cancelRent: observed("Whether the property is a primary residence, which cancels rent.", {
+    note: "Primary Residence stores true, Other Property false.",
+    ...at("Property Type", `${REAL_ESTATE} > Usage`),
+  }),
+  incomeRate: observed("Yearly rental income.", {
+    enabledBy: "generateIncome",
+    note: "Dollars, or a percent of value, per incomeRateType.",
+    ...at("Yearly Income", `${REAL_ESTATE} > Rental Income`),
+  }),
+  incomeRateType: realEstateUnits("incomeRate", "Yearly Income", "Rental Income", UNITS_MONEY_OR_PERCENT),
+  managementRate: observed("Property management costs.", {
+    enabledBy: "generateIncome",
+    note: "Dollars, or a percent, per managementRateType.",
+    ...at("Property Management Costs", `${REAL_ESTATE} > Rental Income`),
+  }),
+  managementRateType: realEstateUnits("managementRate", "Property Management Costs", "Rental Income", UNITS_MONEY_OR_PERCENT),
+  selfEmployment: observed("Whether the rental income is self-employment income.", {
+    enabledBy: "generateIncome",
+    ...at("Self-Employment Income", `${REAL_ESTATE} > Rental Income`),
+  }),
+  estimateRentalDeductions: observed("Whether ProjectionLab estimates rental deductions.", {
+    enabledBy: "generateIncome",
+    note: "Default true. On shows estimateQBI, percentRented, initialBuildingValue and classification.",
+    ...at("Estimate Rental Deductions", `${REAL_ESTATE} > Rental Income`),
+  }),
+  estimateQBI: observed("Whether the QBI deduction applies to the rental income.", {
+    enabledBy: "estimateRentalDeductions",
+    ...at("Apply QBI Deduction", `${REAL_ESTATE} > Rental Income`),
+  }),
+  percentRented: observed("Share of a primary residence that is rented.", {
+    units: PCT,
+    enabledBy: "estimateRentalDeductions",
+    note: "Shown on a primary residence.",
+    ...at("Rental Use Percentage", `${REAL_ESTATE} > Rental Income`),
+  }),
+  initialBuildingValue: observed("Value of the building, apart from the land, for depreciation.", {
+    units: DOLLARS,
+    enabledBy: "estimateRentalDeductions",
+    ...at("Initial Building Value", `${REAL_ESTATE} > Rental Income`),
+  }),
+  initialBuildingValueType: realEstateUnits("initialBuildingValue", "Initial Building Value", "Rental Income", UNITS_WITH_GROW),
+  classification: observed("Tax treatment of the rental property.", {
+    allowedValues: ["residential", "commercial"],
+    enabledBy: "estimateRentalDeductions",
+    ...at("Tax Treatment", `${REAL_ESTATE} > Rental Income`),
+  }),
+  isPassiveIncome: appCode("Whether the rental income is passive for tax purposes.", {
+    note: "Auto: absent. Yes: true. No: false.",
+  }),
+  "yearlyChange.amount": observed("Percent per year the value changes.", {
+    units: PCT,
+    enabledBy: 'yearlyChange.type "appreciate", "depreciate", "inflation+" or "inflation-"',
+    ...at("Per Year", `${REAL_ESTATE} > Change Over Time`),
+  }),
+  "yearlyChange.amountType": exportShape('Unit of yearlyChange.amount; observed "today$".'),
+  "yearlyChange.custom": observed("The curve behind yearlyChange.type \"custom\": { type, data }.", {
+    enabledBy: 'yearlyChange.type "custom"',
+    note: 'type is "%"; data is an array of { x, y } points where x is the plan year counted from 1 and y a whole percent.',
+    ...at("Value Over Time", `${REAL_ESTATE} > Change Over Time (Advanced)`),
+  }),
+  "yearlyChange.limitEnabled": observed("Whether yearlyChange.limit applies.", {
+    note: "The Maximum menu's None stores false (Minimum on a car).",
+    ...at("Maximum", `${REAL_ESTATE} > Change Over Time`),
+  }),
+  "yearlyChange.limit": observed("Limit on the value the yearly change may reach.", {
+    units: DOLLARS,
+    enabledBy: "yearlyChange.limitEnabled",
+    note: "A maximum, or a minimum on a car.",
+    ...at("Maximum", `${REAL_ESTATE} > Change Over Time`),
+  }),
+  "yearlyChange.limitType": observed("Unit of yearlyChange.limit.", {
+    allowedValues: UNITS_MONEY,
+    enabledBy: "yearlyChange.limitEnabled",
+    ...at("Maximum units", `${REAL_ESTATE} > Change Over Time`),
+  }),
+  taxRate: observed("Yearly property tax.", {
+    note: "Dollars, or a percent of the assessed value, per taxRateType.",
+    ...at("Yearly Property Tax", `${REAL_ESTATE} > Taxes`),
+  }),
+  taxRateType: realEstateUnits("taxRate", "Yearly Property Tax", "Taxes", UNITS_MONEY_OR_PERCENT),
+  assessedValueType: observed("What the property tax percent applies to.", {
+    allowedValues: ["market-value", "today$"],
+    enabledBy: 'taxRateType "%"',
+    note: '"market-value" is Market Value; "today$" is Specific Value, held in assessedValue.',
+    ...at("Assessed Value", `${REAL_ESTATE} > Taxes`),
+  }),
+  assessedValue: observed("Specific assessed value.", {
+    units: DOLLARS,
+    enabledBy: 'assessedValueType "today$"',
+    ...at("Assessed Value", `${REAL_ESTATE} > Taxes`),
+  }),
+  assessedValueGrowthRateLimitType: observed("How reassessment limits the assessed value's growth.", {
+    allowedValues: ["auto", "%", "%-ratchet"],
+    note: '"auto" is Default, "%" Specific Growth Rate Limit, "%-ratchet" Ratcheting Growth Rate Limit.',
+    ...at("Reassessment Behavior / Growth Rate Limit", `${REAL_ESTATE} > Taxes`),
+  }),
+  assessedValueGrowthRateLimit: observed("Growth rate limit of the assessed value.", {
+    units: PCT,
+    enabledBy: 'assessedValueGrowthRateLimitType "%" or "%-ratchet"',
+    ...at("Growth Rate Limit", `${REAL_ESTATE} > Taxes`),
+  }),
+  maintenanceRate: observed("Yearly maintenance costs.", {
+    note: "Dollars, or a percent of value, per maintenanceRateType.",
+    ...at("Yearly Maintenance Costs", `${REAL_ESTATE} > Expenses`),
+  }),
+  maintenanceRateType: realEstateUnits("maintenanceRate", "Yearly Maintenance Costs", "Expenses", UNITS_MONEY_OR_PERCENT),
+  improvementRate: observed("Yearly improvement costs.", {
+    note: "Dollars, or a percent of value, per improvementRateType. Not shown on a car.",
+    ...at("Yearly Improvement Costs", `${REAL_ESTATE} > Expenses`),
+  }),
+  improvementRateType: realEstateUnits("improvementRate", "Yearly Improvement Costs", "Expenses", UNITS_MONEY_OR_PERCENT),
+  insuranceRate: observed("Yearly insurance costs.", {
+    note: "Dollars, or a percent of value, per insuranceRateType.",
+    ...at("Yearly Insurance Costs", `${REAL_ESTATE} > Expenses`),
+  }),
+  insuranceRateType: realEstateUnits("insuranceRate", "Yearly Insurance Costs", "Expenses", UNITS_MONEY_OR_PERCENT),
+  monthlyHOA: observed("Monthly homeowners association fees.", {
+    units: DOLLARS,
+    ...at("Monthly HOA Fees", `${REAL_ESTATE} > Expenses`),
+  }),
+  monthlyHOAType: realEstateUnits("monthlyHOA", "Monthly HOA Fees", "Expenses", UNITS_MONEY),
+  brokersFee: observed("Broker's fee on sale.", {
+    units: PCT,
+    note: "Shown unless the sale Timing is Never.",
+    ...at("Broker's Fee", `${REAL_ESTATE} > Sale`),
+  }),
+  capGainsTaxFreePercent: observed("Share of the sale's capital gain that is tax-free.", {
+    units: PCT,
+    note: "Shown unless the sale Timing is Never. Absent with Reduce Capital Gains Tax off; on writes 50.",
+    ...at("Reduce Capital Gains Tax / Reduce By", `${REAL_ESTATE} > Sale`),
+  }),
+  routeToAccounts: observed("Plan account event ids the sale proceeds go to.", {
+    note: "Shown unless the sale Timing is Never. Automatic: absent. Specific Account: an array of accounts.events[].id values.",
+    ...at("Send Proceeds To", `${REAL_ESTATE} > Sale`),
+  }),
+  repeat: observed("Whether the asset is bought again after it is sold.", {
+    note: "On writes repeatIntervalType \"between\", repeatInterval, repeatScaler, repeatEnd and repeatKeepLast false; off deletes them. The key also flips between false and absent with no change on screen.",
+    ...at("Repeat", `${REAL_ESTATE} > Recurrence`),
+  }),
+  repeatIntervalType: observed("How repeatInterval is counted.", {
+    allowedValues: ["between", "every"],
+    enabledBy: "repeat",
+    note: '"between" is After Sale (Years Between); "every" is After Purchase (Years After).',
+    ...at("Interval", `${REAL_ESTATE} > Recurrence`),
+  }),
+  repeatInterval: observed("Years between purchases.", {
+    units: YEARS,
+    enabledBy: "repeat",
+    ...at("Interval", `${REAL_ESTATE} > Recurrence`),
+  }),
+  repeatScaler: observed("Scaling applied to each repeat purchase.", {
+    enabledBy: "repeat",
+    ...at("Scaling", `${REAL_ESTATE} > Recurrence`),
+  }),
+  "repeatEnd.type": observed("Kind of the repeatEnd reference.", {
+    enabledBy: "repeat",
+    note: 'Until offers Now, End of Plan and each milestone; the default is { "type": "keyword", "value": "endOfPlan", "modifier": "include" }.',
+    ...at("Until", `${REAL_ESTATE} > Recurrence`),
+  }),
+  "repeatEnd.value": observed("Value of the repeatEnd reference.", { enabledBy: "repeat" }),
+  "repeatEnd.modifier": observed("Modifier of the repeatEnd reference.", { enabledBy: "repeat" }),
+  repeatKeepLast: observed("Whether the last repeat is kept at the end.", {
+    enabledBy: "repeat",
+    ...at("Keep the Last One", `${REAL_ESTATE} > Recurrence (car)`),
+  }),
+  investable: observed("Whether the asset counts as investable.", {
+    note: "Absent is off; on stores true.",
+    ...at("Investable", `${REAL_ESTATE} > More Options`),
+  }),
+  liquidity: observed("Whether, and when, the asset counts as liquid.", {
+    note: 'Yes: true. No: absent. From Date: { "type": "from", "date": "YYYY-MM-01" }. Until Date: { "type": "until", "date": "YYYY-MM-01" }.',
+    ...at("Liquid", `${REAL_ESTATE} > More Options`),
+  }),
+  subtractFromLiquidNetWorth: observed("Whether the asset's debt is subtracted from liquid net worth.", {
+    note: "Absent means on; off stores false.",
+    ...at("Subtract from Liquid Net Worth", `${REAL_ESTATE} > More Options`),
+  }),
+  offsetAccounts: observed("Plan account event ids that offset the loan's interest.", {
+    note: "Absent with Has Offset Account off.",
+    ...at("Has Offset Account / Offset Account", `${REAL_ESTATE} > More Options`),
+  }),
+  sellIfNeeded: observed("Whether the asset is sold if the plan runs short of money.", {
+    ...at("Liquidate if Necessary", `${REAL_ESTATE} > More Options`),
+  }),
+  modifyAccount: appCode("Legacy account link.", { note: LEGACY_ACCOUNT_LINK_NOTE }),
+};
+
+const ACCOUNT_SURVEY_FIELDS: Record<string, DataModelField> = {
+  hidden: EVENT_COMMON_FIELDS.hidden,
+  monteCarloTreatment: appCode("How Chance of Success trials treat the account's own rates.", {
+    allowedValues: ["auto", "static"],
+    note: '"auto" is Auto; "static" is Fixed, which keeps the account\'s own rates in every trial.',
+    ...at("Chance of Success Treatment", `${ACCOUNT_PLAN}`),
+  }),
+  isPassiveIncome: appCode("Whether the account's income is passive for tax purposes.", {
+    note: "Auto: absent. Yes: true. No: false.",
+    ...at("Passive income", ACCOUNT_PLAN),
+  }),
+  withdrawContribsFree: appCode("Whether contributions can be withdrawn free of tax and penalty.", {
+    note: "Default true on Roth account types; no control.",
+  }),
+  "bondSettings.allocation.data": exportShape("The account's own bond allocation curve, as an array of { x, y } points.", {
+    note: "As the plan's bondSettings.allocation: x is the plan year counted from 1 and y the percent in bonds.",
+  }),
+  "rothConversions.type": exportShape('Unit of the account\'s scheduled Roth conversions; observed "$".'),
+  "rothConversions.amount": exportShape("Amount of the account's scheduled Roth conversions."),
+  "rothConversions.amountType": exportShape('Unit of rothConversions.amount; observed "$".'),
+  "rothConversions.start.type": exportShape("Kind of the conversions' start reference."),
+  "rothConversions.start.value": exportShape("Value of the conversions' start reference."),
+  "rothConversions.start.modifier": exportShape("Modifier of the conversions' start reference."),
+  "rothConversions.data": exportShape("Conversion schedule, as an array of { x, y } points."),
+};
+
+const PRIORITY_SURVEY_FIELDS: Record<string, DataModelField> = {
+  ...EVENT_COMMON_FIELDS,
+  goalIntent: appCode('Set from the flow type when it is created, such as "transfer" or "invest".'),
+  owner: exportShape('Whose flow it is; observed "joint".'),
+  amountType: exportShape('Unit of amount; observed "today$".'),
+  frequency: exportShape('How often the flow contributes; observed "monthly".'),
+  "start.type": exportShape("Kind of the start reference.", { note: TIMING_NOTE }),
+  "start.value": exportShape("Value of the start reference."),
+  "start.modifier": exportShape("Modifier of the start reference."),
+  "end.type": exportShape("Kind of the end reference.", { note: TIMING_NOTE }),
+  "end.value": exportShape("Value of the end reference."),
+  "end.modifier": exportShape("Modifier of the end reference."),
+};
+
+const MILESTONE_SURVEY_FIELDS: Record<string, DataModelField> = {
+  color: exportShape('Chart color of the milestone, a palette name such as "blue-lighten-1".'),
+  icon: exportShape('Icon of the milestone, an "mdi-..." name.'),
+  removable: appCode("false on ProjectionLab's built-in milestones, which cannot be removed."),
+  version: exportShape('Milestone format version; observed "0.2".'),
+};
+
+const V5_SURVEY_FIELDS: Readonly<Record<string, Record<string, DataModelField>>> = {
+  variables: VARIABLES_SURVEY_FIELDS,
+  montecarlo: MONTECARLO_SURVEY_FIELDS,
+  withdrawalStrategy: WITHDRAWAL_LIMIT_FIELDS,
+  income: INCOME_SURVEY_FIELDS,
+  expenses: EXPENSE_SURVEY_FIELDS,
+  assets: ASSET_SURVEY_FIELDS,
+  accounts: ACCOUNT_SURVEY_FIELDS,
+  priorities: PRIORITY_SURVEY_FIELDS,
+  milestones: MILESTONE_SURVEY_FIELDS,
+};
+
+for (const group of DATA_MODEL_V5_GROUPS) {
+  Object.assign(group.fields, V5_SURVEY_FIELDS[group.scope] ?? {});
+}
+
 export const UI_LABELS_V5: Readonly<
   Record<string, Readonly<Record<string, readonly [label: string, location: string]>>>
 > = {

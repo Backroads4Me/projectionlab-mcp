@@ -270,7 +270,15 @@ function buildRow(
   firstPlanYear: number | undefined,
 ): Row | undefined {
   const field = matchDataModelField(topic.section, row.path);
-  const cells = views.map((view) => readCell(topic.section, row, view, field, firstPlanYear));
+  const cells = views.map((view) => {
+    const cell = readCell(topic.section, row, view, field, firstPlanYear);
+    const absent = row.absent;
+    if (!absent) return cell;
+    // A stored null means the same as an absent value.
+    if (cell.present && !(cell.raw.length === 1 && cell.raw[0] === null)) return cell;
+    if (readPath(view.sections[topic.section], absent.whenStored) === undefined) return cell;
+    return { present: true, text: absent.text, raw: [absent.text] };
+  });
   if (!cells.some((cell) => cell.present)) return undefined;
 
   const label = field?.uiLabel;

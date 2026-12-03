@@ -283,11 +283,13 @@ const PLAN_SETTINGS_GROUPS: readonly DataModelGroup[] = [
       },
       "rothConversionStrategy.sourceAccountIds": {
         description:
-          "Tax-deferred accounts Roth conversions draw from. Absent means all tax-deferred accounts.",
+          "Tax-deferred accounts Roth conversions draw from, as plan account event ids " +
+          "(accounts.events[].id). Absent or null means all tax-deferred accounts.",
         enabledBy: "rothConversionStrategy.enabled",
         note:
-          "An array of account id strings; Specific Accounts starts it as []. Choosing All " +
-          "Tax-Deferred removes the key.",
+          "Specific Accounts stores an array of plan account event ids, starting as []. All " +
+          "Tax-Deferred stores null once the key exists; a plan that never chose Specific " +
+          "Accounts has no key.",
         evidence: "observed",
       },
       "rothConversionStrategy.start": {

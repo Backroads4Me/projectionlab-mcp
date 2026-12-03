@@ -52,6 +52,11 @@ export interface TopicRow {
   name?: string;
   /** Prefix for an on-screen label that only reads in context ("Mean"). */
   context?: string;
+  /**
+   * What an absent value means, shown when the plan stores `absentWhenStored`
+   * but not this path: a setting never changed still has an effect.
+   */
+  absent?: { text: string; whenStored: string };
 }
 
 export interface ReportTopic {
@@ -288,23 +293,27 @@ export const REPORT_TOPICS: readonly ReportTopic[] = [
         kind: "reference",
         name: "Roth conversions start",
         context: "Roth Conversions",
+        absent: { text: "Any year of the plan (no time range)", whenStored: "rothConversionStrategy.enabled" },
       },
       {
         path: "rothConversionStrategy.end",
         kind: "reference",
         name: "Roth conversions end",
         context: "Roth Conversions",
+        absent: { text: "Any year of the plan (no time range)", whenStored: "rothConversionStrategy.enabled" },
       },
       {
         path: "rothConversionStrategy.sourceAccountIds",
         kind: "accounts",
         name: "Roth conversion source accounts",
         context: "Roth Conversions",
+        absent: { text: "All tax-deferred accounts", whenStored: "rothConversionStrategy.enabled" },
       },
       {
         path: "rothConversionStrategy.maxAnnualAmount",
         name: "Roth conversion annual cap",
         context: "Roth Conversions",
+        absent: { text: "No annual cap", whenStored: "rothConversionStrategy.enabled" },
       },
       { path: "gainHarvestingStrategy.enabled", name: "Capital gains harvesting" },
       { path: "taxStrategy.acaCeiling", name: "Protect ACA subsidies" },

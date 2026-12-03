@@ -207,6 +207,21 @@ test("Roth conversion rows read v5 references, source accounts, and the annual c
   assert.match(block(off, "## Main settings"), /\| Roth Conversions \| Off \|/);
 });
 
+test("Roth conversion settings never changed show what their absence means", async () => {
+  const data = exportWithSettings();
+  const [main, early] = data.documents.plans;
+  main.variables.rothConversionStrategy = { enabled: true, sourceAccountIds: null };
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  const roth = block(text, "### Tax strategy and Roth conversions");
+  assert.match(roth, /\| Roth Conversions: Source Accounts \(All Tax-Deferred \/ Specific Accounts\) \| All tax-deferred accounts \|/);
+  assert.match(roth, /\| Roth Conversions: Annual Cap \| No annual cap \|/);
+  assert.match(roth, /\| Roth Conversions: Time Range Start \| Any year of the plan \(no time range\) \|/);
+  // A plan that stores no Roth conversion settings gets no rows for them.
+  delete early.variables.rothConversionStrategy;
+  const other = (await runTool({ planIdentifier: "Retire Early" }, data)).content[0].text;
+  assert.doesNotMatch(other, /Annual Cap|Source Accounts/);
+});
+
 test("custom tax inputs are not in effect while taxes are estimated", async () => {
   const data = exportWithSettings();
   const plan = data.documents.plans[0];

@@ -8,6 +8,11 @@ import {
   errorResult,
   redactedSecretsError,
 } from "../errors.js";
+import {
+  assertNotSwitchedOffPath,
+  changedSwitchedOffPaths,
+  switchedOffWriteError,
+} from "../switchedOff.js";
 import { toJson } from "../json.js";
 import { log } from "../logger.js";
 import {
@@ -158,7 +163,10 @@ function templateDefaults(event: PlanObj, set: Record<string, unknown>): Record<
 }
 
 function assertAllowedPaths(pathChanges: Record<string, unknown>): void {
-  for (const path of Object.keys(pathChanges)) {
+  for (const [path, value] of Object.entries(pathChanges)) {
+    assertNotSwitchedOffPath(path);
+    const nestedOff = changedSwitchedOffPaths(undefined, value, path);
+    if (nestedOff.length > 0) throw switchedOffWriteError(nestedOff);
     const root = path.split(".")[0];
     if (RESERVED_PATHS.includes(root)) {
       throw new ProjectionLabError(

@@ -172,6 +172,24 @@ check reaches inside a whole-object write and applies to a leaf only when the
 write changes it, so a value the plan already stores outside the list rides
 through while the field beside it is written.
 
+Keys starting with `_` (other than `_meta`), such as an account event's
+`_rothConversions` or `variables.bondSettings._allocation`, are switched-off
+copies: ProjectionLab keeps a feature's settings under them while the feature
+is off, so turning it back on restores them, and ignores them otherwise. They
+say nothing about what the plan currently does. `projectionlab_get_plan`,
+`projectionlab_get_plan_section`, `projectionlab_get_plan_settings`,
+`projectionlab_get_current_finances` and `projectionlab_export_data` return
+the data exactly as stored and add a top-level `switchedOffKeys` note
+(`meaning` and `paths`, plus `totalPaths` past 100) whenever it holds such
+keys. An export saved to a file carries the note in its pointer, scanned from
+the whole export. Every write tool refuses with `INVALID_INPUT` a path segment
+starting with `_` (other than `_meta`), and a whole-object or whole-section
+value that adds, changes or removes a switched-off copy; the refusal names the
+active field to change instead. A `sectionData` payload that carries the
+copies back unchanged, as a read returned them, is accepted. The `restore_*`
+tools and `projectionlab_rollback` write snapshots back exactly, copies
+included.
+
 A confirmed write is checked against a fresh re-read. When a requested path is
 missing, holds another JSON type, or holds other contents, the result reports
 `verified: false` and names each failed path in `verificationIssues` with a
@@ -180,7 +198,11 @@ reason of `absent`, `shape`, or `value`.
 For a small assumptions or strategy change, first call
 `projectionlab_get_plan_settings` with the plan name. It returns the current
 `variables`, `montecarlo`, and `withdrawalStrategy` values as dot paths with
-their JSON types. Preview a path-level patch with
+their JSON types. It lists only the paths the plan stores: a setting the user
+never changed, such as the Roth conversion annual cap
+(`variables.rothConversionStrategy.maxAnnualAmount`), can be absent.
+`projectionlab://data-model` lists every known setting, with its label and
+where it is in the app. Preview a path-level patch with
 `projectionlab_update_plan_settings`, for example:
 
 ```json

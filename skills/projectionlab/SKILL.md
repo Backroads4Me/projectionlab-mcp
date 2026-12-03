@@ -591,8 +591,16 @@ user where to change them in the app.
   real asset's equity and loan balance are computed by the app and have no
   stored field.
 - Keys starting with an underscore (`_rothConversions`,
-  `bondSettings._allocation`) are switched-off copies. Editing them changes
-  nothing in the app.
+  `bondSettings._allocation`), other than `_meta`, are switched-off copies:
+  ProjectionLab keeps them so the feature can be turned back on and ignores
+  them otherwise, so they say nothing about what the plan does now. Raw reads
+  (`get_plan`, `get_plan_section`, `get_plan_settings`,
+  `get_current_finances`, `export_data`) list their paths in a top-level
+  `switchedOffKeys` note. Writes to them are refused; change the active field
+  without the underscore instead.
+- `get_plan_settings` lists only stored paths. A setting the user never
+  changed, such as the Roth conversion annual cap, can be absent; the data
+  model (`projectionlab://data-model`) lists every known setting.
 - A field that only applies in a mode, such as `incomeRate` while
   `generateIncome` is off, has no effect until the user selects that mode.
 - A plan asset with an `assetId` shows its Details (Name, Owner, Purchase

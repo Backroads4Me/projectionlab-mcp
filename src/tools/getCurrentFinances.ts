@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Bridge } from "../bridge.js";
+import { SWITCHED_OFF_TOOL_NOTE, switchedOffField } from "./getPlan.js";
 import { annotateAddressableValues } from "../dataModel.js";
 import {
   currentFinanceAccountNotFoundError,
@@ -77,7 +78,8 @@ export function registerGetCurrentFinancesTool(
         "(the balances of the unarchived debts whose securedByAssetId names it), equity " +
         "(value minus loanBalance) and securedDebts; a debt without securedByAssetId is " +
         "tied to no asset. Archived accounts (archivedOn) are left out of `accounts` and " +
-        "listed under archivedAccounts unless includeArchived is true.",
+        "listed under archivedAccounts unless includeArchived is true. " +
+        SWITCHED_OFF_TOOL_NOTE,
       inputSchema: {
         accountId: z
           .string()
@@ -128,6 +130,15 @@ export function registerGetCurrentFinancesTool(
             : withoutArchivedAccounts(withBlocks);
         }
 
+        // A path listing flattens the account, so the note scans the stored
+        // account, with paths relative to it like the listing's.
+        const offField = switchedOffField(
+          accountId !== undefined && listPaths
+            ? findV5Account(today, accountId)?.account
+            : output,
+        );
+        output = { ...offField, ...(output as Record<string, unknown>) };
+
         return {
           content: [
             {
@@ -135,7 +146,7 @@ export function registerGetCurrentFinancesTool(
               text: await textOrFile(
                 toJson(redactSecrets(output, { byName: true })),
                 "current-finances",
-                { account: suffix },
+                { account: suffix, ...offField },
               ),
             },
           ],

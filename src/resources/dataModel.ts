@@ -100,8 +100,14 @@ export function renderDataModelMarkdown(): string {
     "- Derived figures are computed by the app and have no stored field: Monthly Benefit, " +
       "Full Retirement Age, Years to Pay Off, Real Return, and a real asset's equity and loan " +
       "balance.",
-    "- Keys starting with an underscore (`_rothConversions`, `bondSettings._allocation`) are " +
-      "switched-off copies; editing them changes nothing in the app.",
+    "- Keys starting with an underscore (`_rothConversions`, `bondSettings._allocation`), " +
+      "other than `_meta`, are switched-off copies: ProjectionLab keeps them so the feature " +
+      "can be turned back on and ignores them otherwise. Raw reads list their paths in a " +
+      "top-level `switchedOffKeys` note, and writes to them are refused; change the active " +
+      "field without the underscore.",
+    "- projectionlab_get_plan_settings lists only stored paths; a setting the user never " +
+      "changed, such as `rothConversionStrategy.maxAnnualAmount`, can be absent. This data " +
+      "model lists every known setting.",
     "- A field that only applies in a mode, such as `incomeRate` while `generateIncome` is " +
       "off, has no effect until the user selects that mode.",
     "- A plan event linked to Current Finances takes some fields from the item it links " +

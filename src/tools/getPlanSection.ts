@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Bridge } from "../bridge.js";
+import { SWITCHED_OFF_TOOL_NOTE, switchedOffField } from "./getPlan.js";
 import { exportSections } from "../layout.js";
 import { baselinePlanId, eventLink, linkedPathsChanged } from "../linkedFields.js";
 import { annotateAddressableValues } from "../dataModel.js";
@@ -68,7 +69,8 @@ export function registerGetPlanSectionTool(
         "(dot-path within the section, e.g. 'events[2].rothConversions'). " +
         "Set listPaths=true to flatten the selected object into discrete, typed dot paths " +
         "that can be used with projectionlab_update_plan_event pathChanges. " +
-        "Use this for targeted analysis of a specific aspect of a plan.",
+        "Use this for targeted analysis of a specific aspect of a plan. " +
+        SWITCHED_OFF_TOOL_NOTE,
       inputSchema: {
         planIdentifier: z
           .string()
@@ -157,6 +159,9 @@ export function registerGetPlanSectionTool(
           sectionData = isUnderSecretName(path) ? REDACTED : resolved;
         }
 
+        // Scanned before listPaths flattens the data, with paths relative to it.
+        const offField = switchedOffField(sectionData);
+
         if (listPaths) {
           // A milestone's criteria are listed by index, so each one's fields
           // are addressable as criteria.<n>.<field>.
@@ -195,6 +200,7 @@ export function registerGetPlanSectionTool(
           ...(eventIdentifier !== undefined ? { eventIdentifier } : {}),
           ...(path !== undefined ? { path } : {}),
           ...(listPaths ? { listPaths: true } : {}),
+          ...offField,
           data: sectionData,
         };
 
@@ -208,6 +214,7 @@ export function registerGetPlanSectionTool(
                 {
                   planName: plan.name,
                   section,
+                  ...offField,
                 },
               ),
             },

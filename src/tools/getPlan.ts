@@ -5,6 +5,7 @@ import { errorResult } from "../errors.js";
 import { toJson } from "../json.js";
 import { textOrFile } from "../largeOutput.js";
 import { redactSecrets } from "../redact.js";
+import { switchedOffNote } from "../switchedOff.js";
 import {
   NOT_REPORTED,
   resolvePlan,
@@ -12,6 +13,21 @@ import {
   planNotFoundError,
   requirePlans,
 } from "../plans.js";
+
+/** `{ switchedOffKeys }` when `value` holds switched-off copies, else `{}`. */
+export function switchedOffField(
+  value: unknown,
+  prefix = "",
+): { switchedOffKeys?: ReturnType<typeof switchedOffNote> } {
+  const note = switchedOffNote(value, prefix);
+  return note ? { switchedOffKeys: note } : {};
+}
+
+/** The sentence each raw read tool's description carries about the note. */
+export const SWITCHED_OFF_TOOL_NOTE =
+  'When the data holds keys starting with "_" (other than _meta), the result adds a ' +
+  "top-level switchedOffKeys note listing their paths: they are switched-off copies " +
+  "ProjectionLab keeps so a feature can be turned back on, and ProjectionLab ignores them.";
 
 export function registerGetPlanTool(server: McpServer, bridge: Bridge) {
   server.registerTool(
@@ -22,7 +38,8 @@ export function registerGetPlanTool(server: McpServer, bridge: Bridge) {
         "Returns a single plan by name or ID. Much smaller than export_data. " +
         "Use this for deep analysis of a specific plan; prefer " +
         "projectionlab_get_plan_section when only one aspect is needed. " +
-        "Accepts a plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID.",
+        "Accepts a plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID. " +
+        SWITCHED_OFF_TOOL_NOTE,
       inputSchema: {
         planIdentifier: z
           .string()
@@ -58,6 +75,7 @@ export function registerGetPlanTool(server: McpServer, bridge: Bridge) {
           // says so rather than implying the plan is inactive.
           layout: "v5",
           active: NOT_REPORTED,
+          ...switchedOffField(plan),
         };
 
         const output = `Plan summary: ${toJson(header)}\n\nFull plan data:\n${toJson(redactSecrets(plan, { byName: true }))}`;

@@ -1,0 +1,159 @@
+import { ProjectionLabError } from "./errors.js";
+
+/**
+ * ProjectionLab keeps a feature's settings under the same key with a leading
+ * underscore while the feature is switched off (`_rothConversions` on an
+ * account event, `bondSettings._allocation`), so turning it back on restores
+ * them. The app ignores those copies. `_meta` is ProjectionLab's own
+ * bookkeeping, not a switched-off copy.
+ */
+export const SWITCHED_OFF_MEANING =
+  'Keys starting with "_" (other than _meta) are switched-off copies: ProjectionLab ' +
+  "keeps them so the feature can be turned back on. ProjectionLab ignores them, and " +
+  "they say nothing about what the plan currently does. The active setting has the " +
+  "same name without the underscore (for example rothConversions, not _rothConversions).";
+
+/** Paths listed in one note before the rest are only counted. */
+export const SWITCHED_OFF_PATH_LIMIT = 100;
+
+export function isSwitchedOffKey(key: string): boolean {
+  return key.startsWith("_") && key !== "_meta";
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Bracketed array indexes as dot segments, as pathPatch's normalizePath does. */
+function pathSegments(path: string): string[] {
+  return path.replace(/\[(0|[1-9]\d*)\]/g, ".$1").split(".");
+}
+
+function joinPath(prefix: string, key: string): string {
+  return prefix ? `${prefix}.${key}` : key;
+}
+
+/**
+ * The paths of every switched-off key in `value`, in document order. Array
+ * items are addressed as `[n]`. A switched-off key is listed once, without
+ * the keys inside it, and nothing under `_meta` is listed.
+ */
+export function findSwitchedOffPaths(value: unknown, prefix = ""): string[] {
+  const found: string[] = [];
+  const walk = (node: unknown, path: string): void => {
+    if (Array.isArray(node)) {
+      node.forEach((item, index) => walk(item, `${path}[${index}]`));
+      return;
+    }
+    if (!isPlainObject(node)) return;
+    for (const [key, child] of Object.entries(node)) {
+      if (key === "_meta") continue;
+      const childPath = joinPath(path, key);
+      if (isSwitchedOffKey(key)) {
+        found.push(childPath);
+        continue;
+      }
+      walk(child, childPath);
+    }
+  };
+  walk(value, prefix);
+  return found;
+}
+
+export interface SwitchedOffNote {
+  meaning: string;
+  paths: string[];
+  /** Present when more paths were found than `paths` lists. */
+  totalPaths?: number;
+}
+
+/** The note a read tool adds when its data holds switched-off keys. */
+export function switchedOffNoteFor(paths: string[]): SwitchedOffNote | undefined {
+  if (paths.length === 0) return undefined;
+  const listed = paths.slice(0, SWITCHED_OFF_PATH_LIMIT);
+  return {
+    meaning: SWITCHED_OFF_MEANING,
+    paths: listed,
+    ...(paths.length > listed.length ? { totalPaths: paths.length } : {}),
+  };
+}
+
+/** `switchedOffNoteFor(findSwitchedOffPaths(value, prefix))`. */
+export function switchedOffNote(
+  value: unknown,
+  prefix = "",
+): SwitchedOffNote | undefined {
+  return switchedOffNoteFor(findSwitchedOffPaths(value, prefix));
+}
+
+/** The path with every switched-off segment named by its active field. */
+export function activePathFor(path: string): string {
+  return path.replace(/(^|\.)_(?!meta(?:$|[.[]))/g, "$1");
+}
+
+export function switchedOffWriteError(paths: string[]): ProjectionLabError {
+  const active = [...new Set(paths.map(activePathFor))];
+  return new ProjectionLabError(
+    "INVALID_INPUT",
+    `Refusing to write switched-off ${paths.length === 1 ? "copy" : "copies"}: ${paths.join(", ")}. ${SWITCHED_OFF_MEANING}`,
+    `Change the active ${active.length === 1 ? "field" : "fields"} instead: ${active.join(", ")}. ` +
+      "If the feature is off, turn it on in ProjectionLab first.",
+    { switchedOffPaths: paths, activePaths: active },
+  );
+}
+
+/** Refuses a write path with a segment that starts with "_" (except _meta). */
+export function assertNotSwitchedOffPath(path: string): void {
+  if (pathSegments(path).some(isSwitchedOffKey)) {
+    throw switchedOffWriteError([path]);
+  }
+}
+
+/**
+ * Switched-off keys a write would add, change or remove when `after`
+ * replaces `before`, as paths under `prefix`. Switched-off keys a payload
+ * carries back unchanged, as a read returned them, are not listed.
+ */
+export function changedSwitchedOffPaths(
+  before: unknown,
+  after: unknown,
+  prefix = "",
+): string[] {
+  const changed: string[] = [];
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const walk = (b: unknown, a: unknown, path: string): void => {
+    if (Array.isArray(a)) {
+      const prior = Array.isArray(b) ? b : [];
+      a.forEach((item, index) => {
+        // Items with an id are matched by id, so reordering is no change.
+        const id = isPlainObject(item) ? item.id : undefined;
+        const match =
+          id !== undefined
+            ? prior.find((p) => isPlainObject(p) && p.id === id)
+            : prior[index];
+        walk(match, item, `${path}[${index}]`);
+      });
+      return;
+    }
+    if (!isPlainObject(a)) return;
+    const prior = isPlainObject(b) ? b : {};
+    const keys = new Set([...Object.keys(prior), ...Object.keys(a)]);
+    for (const key of keys) {
+      if (key === "_meta") continue;
+      const childPath = joinPath(path, key);
+      if (isSwitchedOffKey(key)) {
+        const inAfter = Object.prototype.hasOwnProperty.call(a, key);
+        const inBefore = Object.prototype.hasOwnProperty.call(prior, key);
+        if (inAfter !== inBefore || (inAfter && !same(prior[key], a[key]))) {
+          changed.push(childPath);
+        }
+        continue;
+      }
+      if (Object.prototype.hasOwnProperty.call(a, key)) {
+        walk(prior[key], a[key], childPath);
+      }
+    }
+  };
+  walk(before, after, prefix);
+  return changed;
+}

@@ -72,9 +72,9 @@ export interface ReportTopic {
 
 /**
  * Value names: the withdrawal strategies by the names ProjectionLab 5 shows
- * (UI_LABELS_V5 strategy locations), the dollar bases, the filing statuses,
- * and descriptive names for the withdrawal order's elements (the
- * drawdownOrder note lists them). Other values are shown as stored, or split
+ * (UI_LABELS_V5 strategy locations), the dollar bases, the Chance of Success
+ * metrics, the filing statuses, and descriptive names for the withdrawal
+ * order's elements (the drawdownOrder note lists them). Other values are shown as stored, or split
  * into words when the data model lists them as allowed values.
  */
 export const VALUE_NAMES: Record<string, Record<string, string>> = {
@@ -106,6 +106,15 @@ export const VALUE_NAMES: Record<string, Record<string, string>> = {
     "non-qualified-hsa": "Non-qualified HSA",
     "all-cash": "All cash",
   },
+  // The Chance of Success metric names the chart and statistics selects show
+  // (data model note on montecarlo.metric).
+  monteCarloMetric: {
+    netWorth: "Net Worth",
+    liquidNetWorth: "Liquid Net Worth",
+    expenses: "Expenses",
+    drawdown: "Withdrawals",
+    wr: "Withdrawal Rate",
+  },
   filingStatus: {
     single: "Single",
     joint: "Married filing jointly",
@@ -119,6 +128,9 @@ export function valueNamesFor(path: string): Record<string, string> | undefined 
   if (path === "strategy") return VALUE_NAMES.strategy;
   if (path === "filingStatus") return VALUE_NAMES.filingStatus;
   if (path === "drawdownOrder") return VALUE_NAMES.drawdownOrder;
+  if (path === "metric" || path === "statsMetric" || path === "trialMetric") {
+    return VALUE_NAMES.monteCarloMetric;
+  }
   if (path.endsWith("amountType")) return VALUE_NAMES.dollarBasis;
   return undefined;
 }

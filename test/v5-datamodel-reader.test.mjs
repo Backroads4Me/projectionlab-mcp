@@ -321,6 +321,7 @@ test("getDataModelGroups returns the ProjectionLab 5 groups", () => {
   const appCodeV5 = new Set([
     "expenses.advanceCreditPercent",
     "expenses.householdSize",
+    "variables.localIncomeTaxRate",
     "accounts.hidden",
     "accounts.isPassiveIncome",
     "accounts.monteCarloTreatment",

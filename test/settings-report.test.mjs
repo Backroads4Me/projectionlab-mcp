@@ -248,6 +248,19 @@ test("custom tax inputs are not in effect while taxes are estimated", async () =
   assert.match(custom, /\| Effective Income Tax Rate \| 12% \|/);
 });
 
+test("the Chance of Success metric shows its name and the local income tax rate its percent", async () => {
+  const data = exportWithSettings();
+  const plan = data.documents.plans[0];
+  Object.assign(plan.montecarlo, { trialMetric: "netWorth", statsMetric: "wr", metric: "drawdown" });
+  plan.variables.localIncomeTaxRate = 1;
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  assert.match(text, /\| \*Success measured by\* \| Net Worth \|/);
+  assert.match(text, /\| Stats metric \| Withdrawal Rate \|/);
+  assert.match(text, /\| Chart metric \| Withdrawals \|/);
+  assert.match(text, /\| \*Local income tax rate\* \| 1% \|/);
+  assert.doesNotMatch(text, /\| (netWorth|wr|drawdown) \|/);
+});
+
 test("settings the current choices leave unused move to Not in effect", async () => {
   const text = await report({ planIdentifier: "Main Plan" });
   const unused = block(text, "## Not in effect with the current choices");

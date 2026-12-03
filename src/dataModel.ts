@@ -1982,7 +1982,10 @@ const VARIABLES_SURVEY_FIELDS: Record<string, DataModelField> = {
   irmaa: exportShape("Stored boolean with no control on the Tax page in either Tax Estimation mode."),
   medicare: exportShape("Stored boolean with no control on the Tax page in either Tax Estimation mode."),
   tcjaReversion: exportShape("Stored boolean with no control on the Tax page in either Tax Estimation mode."),
-  localIncomeTaxRate: exportShape("Stored local income tax rate with no control found on the Tax page."),
+  localIncomeTaxRate: appCode("Local income tax rate ProjectionLab's tax estimate applies when the location's locality is Custom.", {
+    units: "percentage points",
+    note: "ProjectionLab's tax estimate applies it as a single local bracket at this rate. ProjectionLab 5.0.0's location form has a Local Income Tax Rate control for it.",
+  }),
   showFutureDollars: exportShape("Stored display flag with no control found on the settings pages."),
   showRothConversionIcons: exportShape("Stored display flag with no control found on the settings pages."),
   projectFrom: exportShape('Where the projection starts; observed "now". No control found on the settings pages.'),

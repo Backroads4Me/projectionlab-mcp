@@ -139,6 +139,23 @@ test("changedSwitchedOffPaths ignores copies carried back unchanged and matches 
   );
 });
 
+test("changedSwitchedOffPaths ignores key order inside a copy carried back", () => {
+  const before = { _x: { a: 1, b: { c: 2, d: 3 } } };
+  assert.deepEqual(changedSwitchedOffPaths(before, { _x: { b: { d: 3, c: 2 }, a: 1 } }), []);
+  assert.deepEqual(changedSwitchedOffPaths(before, { _x: { b: { d: 3, c: 2 }, a: 1, e: 4 } }), ["_x"]);
+});
+
+test("changedSwitchedOffPaths lists a copy lost under a field that stays, not under a deleted item", () => {
+  assert.deepEqual(changedSwitchedOffPaths({ a: { _x: 1 } }, { a: null }), ["a._x"]);
+  assert.deepEqual(changedSwitchedOffPaths({ a: { b: { _x: 1 } } }, { a: {} }), ["a.b._x"]);
+  assert.deepEqual(changedSwitchedOffPaths({ a: { b: { _x: 1 } }, c: 1 }, { c: 1 }), ["a.b._x"]);
+  // Deleting an item takes its copies with it.
+  assert.deepEqual(
+    changedSwitchedOffPaths({ events: [{ id: "a", _x: 1 }, { id: "b" }] }, { events: [{ id: "b" }] }),
+    [],
+  );
+});
+
 test("get_plan adds a top-level note listing the switched-off paths, data unchanged", async () => {
   const state = withSwitchedOff();
   const { call } = tools(bridgeFor(state));
@@ -347,6 +364,19 @@ test("update_plan_section refuses a changed switched-off copy but allows one car
     "accounts.events[0]._rothConversions",
     "accounts.events[0].rothConversions",
   );
+});
+
+test("a legacy patch that leaves out a switched-off copy goes through", async () => {
+  const { call } = tools(bridgeFor(withSwitchedOff()));
+  const dry = parse(
+    await call("projectionlab_update_plan_event", {
+      planIdentifier: "Main Plan",
+      section: "accounts",
+      eventIdentifier: "plan_main_ev_brokerage",
+      patch: { rothConversions: { type: "$", amount: 5 } },
+    }),
+  );
+  assert.equal(dry.dryRun, true, JSON.stringify(dry));
 });
 
 test("a write to an ordinary path beside a switched-off copy goes through", async () => {

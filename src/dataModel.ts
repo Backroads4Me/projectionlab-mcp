@@ -276,41 +276,7 @@ const PLAN_SETTINGS_GROUPS: readonly DataModelGroup[] = [
       },
       "rothConversionStrategy.enabled": {
         description: "Enables strategic Roth conversions.",
-        note:
-          "Turning conversions off stores only enabled: false; start, end, sourceAccountIds and " +
-          "maxAnnualAmount stay stored as they were, with no underscore copy.",
-        evidence: "observed",
-      },
-      "rothConversionStrategy.sourceAccountIds": {
-        description:
-          "Tax-deferred accounts Roth conversions draw from, as plan account event ids " +
-          "(accounts.events[].id). Absent or null means all tax-deferred accounts.",
-        enabledBy: "rothConversionStrategy.enabled",
-        note:
-          "Specific Accounts stores an array of plan account event ids, starting as []. All " +
-          "Tax-Deferred stores null once the key exists; a plan that never chose Specific " +
-          "Accounts has no key.",
-        evidence: "observed",
-      },
-      "rothConversionStrategy.start": {
-        description:
-          "When Roth conversions may begin. Absent means any time during the plan.",
-        enabledBy: "rothConversionStrategy.enabled",
-        note: ROTH_TIME_NOTE,
-        evidence: "observed",
-      },
-      "rothConversionStrategy.end": {
-        description: "When Roth conversions stop.",
-        enabledBy: "rothConversionStrategy.enabled",
-        note: `${ROTH_TIME_NOTE} Added with start; the default end is { "type": "keyword", "value": "endOfPlan", "modifier": "include" }. The time menu's Adjust stores modifier as a number of years, negative for Years Before ({ "type": "keyword", "value": "endOfPlan", "modifier": -2 }); "Through the end of the plan" stores "include" again.`,
-        evidence: "observed",
-      },
-      "rothConversionStrategy.maxAnnualAmount": {
-        description: "Most that may be converted in one year. Absent means no annual cap.",
-        units: DOLLARS,
-        enabledBy: "rothConversionStrategy.enabled",
-        note: "Remove annual cap deletes the key.",
-        evidence: "observed",
+        evidence: "ui-label",
       },
       "gainHarvestingStrategy.enabled": {
         description: "Enables systematic harvesting within the zero capital gains bracket.",
@@ -1990,6 +1956,34 @@ const VARIABLES_SURVEY_FIELDS: Record<string, DataModelField> = {
   showRothConversionIcons: exportShape("Stored display flag with no control found on the settings pages."),
   projectFrom: exportShape('Where the projection starts; observed "now". No control found on the settings pages.'),
   startDate: exportShape('Plan start date, "YYYY-MM-DD". No control found on the settings pages.'),
+  "rothConversionStrategy.enabled": observed("Enables strategic Roth conversions.", {
+    note:
+      "Turning conversions off stores only enabled: false; start, end, sourceAccountIds and " +
+      "maxAnnualAmount stay stored as they were, with no underscore copy.",
+  }),
+  "rothConversionStrategy.sourceAccountIds": observed(
+    "Tax-deferred accounts Roth conversions draw from, as plan account event ids " +
+      "(accounts.events[].id). Absent or null means all tax-deferred accounts.",
+    {
+      enabledBy: "rothConversionStrategy.enabled",
+      note:
+        "Specific Accounts stores an array of plan account event ids, starting as []. All " +
+        "Tax-Deferred stores null once the key exists; a plan that never chose Specific " +
+        "Accounts has no key.",
+    },
+  ),
+  "rothConversionStrategy.start": observed(
+    "When Roth conversions may begin. Absent means any time during the plan.",
+    { enabledBy: "rothConversionStrategy.enabled", note: ROTH_TIME_NOTE },
+  ),
+  "rothConversionStrategy.end": observed("When Roth conversions stop.", {
+    enabledBy: "rothConversionStrategy.enabled",
+    note: `${ROTH_TIME_NOTE} Added with start; the default end is { "type": "keyword", "value": "endOfPlan", "modifier": "include" }. The time menu's Adjust stores modifier as a number of years, negative for Years Before ({ "type": "keyword", "value": "endOfPlan", "modifier": -2 }); "Through the end of the plan" stores "include" again.`,
+  }),
+  "rothConversionStrategy.maxAnnualAmount": observed(
+    "Most that may be converted in one year. Absent means no annual cap.",
+    { units: DOLLARS, enabledBy: "rothConversionStrategy.enabled", note: "Remove annual cap deletes the key." },
+  ),
   "taxStrategy.enabled": observed("Whether the Tax Strategy is on.", {
     note: "Absent until first switched, and absent reads as on. Off keeps every other taxStrategy key.",
     ...at("Off / On", TAX_STRATEGY),

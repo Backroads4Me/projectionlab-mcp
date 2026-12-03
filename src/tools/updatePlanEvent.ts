@@ -126,7 +126,8 @@ function applyEventPatch(
     additions[key] = value;
   }
 
-  const changedOff = changedSwitchedOffPaths(event, patch);
+  // patch merges into the event, so a copy the patch leaves out stays on it.
+  const changedOff = changedSwitchedOffPaths(event, { ...event, ...patch });
   if (changedOff.length > 0) throw switchedOffWriteError(changedOff);
   let updated = event;
   let changes: Record<string, PathValueChange> = {};

@@ -109,10 +109,37 @@ export function assertNotSwitchedOffPath(path: string): void {
   }
 }
 
+/** Deep equality with object keys compared as sets; arrays keep their order. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a)) {
+    return (
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameValue(item, b[index]))
+    );
+  }
+  if (isPlainObject(a)) {
+    if (!isPlainObject(b)) return false;
+    const keys = Object.keys(a);
+    return (
+      keys.length === Object.keys(b).length &&
+      keys.every(
+        (key) => Object.prototype.hasOwnProperty.call(b, key) && sameValue(a[key], b[key]),
+      )
+    );
+  }
+  return Object.is(a, b);
+}
+
 /**
  * Switched-off keys a write would add, change or remove when `after`
- * replaces `before`, as paths under `prefix`. Switched-off keys a payload
- * carries back unchanged, as a read returned them, are not listed.
+ * replaces `before`, as paths under `prefix`. A copy counts as removed when
+ * the object holding it stays but loses it, including when a field above it
+ * is deleted or set to a non-object value. An array item that is gone from
+ * `after` takes its copies with it and is not listed: deleting an event is
+ * not a write to its switched-off copies. Switched-off keys a payload carries
+ * back unchanged, as a read returned them, are not listed, whatever the
+ * order of their keys.
  */
 export function changedSwitchedOffPaths(
   before: unknown,
@@ -120,7 +147,6 @@ export function changedSwitchedOffPaths(
   prefix = "",
 ): string[] {
   const changed: string[] = [];
-  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const walk = (b: unknown, a: unknown, path: string): void => {
     if (Array.isArray(a)) {
       const prior = Array.isArray(b) ? b : [];
@@ -144,13 +170,17 @@ export function changedSwitchedOffPaths(
       if (isSwitchedOffKey(key)) {
         const inAfter = Object.prototype.hasOwnProperty.call(a, key);
         const inBefore = Object.prototype.hasOwnProperty.call(prior, key);
-        if (inAfter !== inBefore || (inAfter && !same(prior[key], a[key]))) {
+        if (inAfter !== inBefore || (inAfter && !sameValue(prior[key], a[key]))) {
           changed.push(childPath);
         }
         continue;
       }
-      if (Object.prototype.hasOwnProperty.call(a, key)) {
-        walk(prior[key], a[key], childPath);
+      const next = Object.prototype.hasOwnProperty.call(a, key) ? a[key] : undefined;
+      if (next === undefined || next === null || typeof next !== "object") {
+        // The field is deleted or replaced by a value that holds no copies.
+        changed.push(...findSwitchedOffPaths(prior[key], childPath));
+      } else {
+        walk(prior[key], next, childPath);
       }
     }
   };

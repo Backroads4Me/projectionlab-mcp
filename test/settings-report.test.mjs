@@ -192,6 +192,10 @@ test("Roth conversion rows read v5 references, source accounts, and the annual c
   const roth = block(text, "### Tax strategy and Roth conversions");
   assert.match(roth, /\| Roth Conversions: Time Range Start \| after age 60 \|/);
   assert.match(roth, /\| Roth Conversions: Time Range End \| 2040 \|/);
+  plan.variables.rothConversionStrategy.end = { type: "keyword", value: "endOfPlan", modifier: -2 };
+  const adjusted = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  assert.match(adjusted, /\| Roth Conversions: Time Range End \| End of plan -2 \|/);
+  plan.variables.rothConversionStrategy.end = { type: "year", value: "2040-01-01" };
   assert.match(roth, /\| Roth Conversions: Source Accounts \(All Tax-Deferred \/ Specific Accounts\) \| Brokerage \|/);
   assert.match(roth, /\| Roth Conversions: Annual Cap \| \$50,000 \|/);
   assert.doesNotMatch(text, /precision|personId|cf_account_1/);

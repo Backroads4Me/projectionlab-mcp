@@ -300,7 +300,7 @@ const PLAN_SETTINGS_GROUPS: readonly DataModelGroup[] = [
       "rothConversionStrategy.end": {
         description: "When Roth conversions stop.",
         enabledBy: "rothConversionStrategy.enabled",
-        note: `${ROTH_TIME_NOTE} Added with start; the default end is { "type": "keyword", "value": "endOfPlan", "modifier": "include" }.`,
+        note: `${ROTH_TIME_NOTE} Added with start; the default end is { "type": "keyword", "value": "endOfPlan", "modifier": "include" }. The time menu's Adjust stores modifier as a number of years, negative for Years Before ({ "type": "keyword", "value": "endOfPlan", "modifier": -2 }); "Through the end of the plan" stores "include" again.`,
         evidence: "observed",
       },
       "rothConversionStrategy.maxAnnualAmount": {

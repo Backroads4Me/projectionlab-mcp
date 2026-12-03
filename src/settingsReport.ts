@@ -398,7 +398,8 @@ function readCell(
  * `{type: "age", personId, years, modifier}`, where modifier "include" reads
  * "from" and "exclude" reads "after"; a year as `{type: "year", value:
  * "YYYY-01-01"}`; a keyword or milestone with modifier "include" or
- * "exclude" (shown in parentheses), or a milestone with a number of years.
+ * "exclude" (shown in parentheses), or with a number of years, which the
+ * time menu's Adjust sets ("Years Before" stores a negative number).
  */
 function referenceText(
   reference: { type: unknown; value: unknown; modifier: unknown; years: unknown; personId: unknown },
@@ -419,7 +420,12 @@ function referenceText(
       ? words(reference.value)
       : startLabel(reference, milestones);
   if (text === undefined) return undefined;
-  return typeof modifier === "string" ? `${text} (${modifier})` : text;
+  if (typeof modifier === "string") return `${text} (${modifier})`;
+  // startLabel already shows a milestone's offset.
+  if (type !== "milestone" && typeof modifier === "number" && modifier !== 0) {
+    return `${text} ${modifier > 0 ? "+" : ""}${modifier}`;
+  }
+  return text;
 }
 
 function valueCell(

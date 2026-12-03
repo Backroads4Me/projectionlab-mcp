@@ -187,6 +187,35 @@ const strategyTopics: ReportTopic[] = WITHDRAWAL_STRATEGIES.map((strategy) => ({
 // assumptionsMode note: "custom" enables the *Custom curve objects.
 const CUSTOM_RATES: RowCondition = { path: "assumptionsMode", equals: "custom" };
 
+// ProjectionLab computes taxes from its own tables while estimateTaxes is on;
+// the custom tax inputs take effect only with it off.
+const CUSTOM_TAXES: RowCondition = { path: "estimateTaxes", equals: false };
+const CUSTOM_TAX_PATHS = [
+  "incomeTaxMode",
+  "effectiveIncomeTaxRate",
+  "localIncomeTaxRate",
+  "incomeTaxNational.name",
+  "incomeTaxNational.standardDeduction",
+  "incomeTaxNational.brackets",
+  "incomeTaxNational.icon",
+  "incomeTaxExtra",
+  "capGainsMode",
+  "capGainsTaxRate",
+  "capGainsTaxablePercent",
+  "capGainsTaxAsIncome",
+  "capGains.brackets",
+  "capGains.offset",
+  "dividendTaxMode",
+  "dividendTaxRate",
+  "dividendTax.allowance",
+  "dividendTax.brackets",
+  "dividendTax.offset",
+  "bondDividendTaxMode",
+  "bondDividendTaxRate",
+  "bondDividendTax.brackets",
+  "bondDividendTax.offset",
+];
+
 export const REPORT_TOPICS: readonly ReportTopic[] = [
   {
     title: "Growth and inflation",
@@ -254,8 +283,29 @@ export const REPORT_TOPICS: readonly ReportTopic[] = [
       { path: "taxStrategy.bracketRate" },
       { path: "taxStrategy.capGainsBracketRate", name: "Capital gains bracket" },
       { path: "rothConversionStrategy.enabled", name: "Roth conversions" },
-      { path: "rothConversionStrategy.start", kind: "reference", name: "Roth conversions start" },
-      { path: "rothConversionStrategy.end", kind: "reference", name: "Roth conversions end" },
+      {
+        path: "rothConversionStrategy.start",
+        kind: "reference",
+        name: "Roth conversions start",
+        context: "Roth Conversions",
+      },
+      {
+        path: "rothConversionStrategy.end",
+        kind: "reference",
+        name: "Roth conversions end",
+        context: "Roth Conversions",
+      },
+      {
+        path: "rothConversionStrategy.sourceAccountIds",
+        kind: "accounts",
+        name: "Roth conversion source accounts",
+        context: "Roth Conversions",
+      },
+      {
+        path: "rothConversionStrategy.maxAnnualAmount",
+        name: "Roth conversion annual cap",
+        context: "Roth Conversions",
+      },
       { path: "gainHarvestingStrategy.enabled", name: "Capital gains harvesting" },
       { path: "taxStrategy.acaCeiling", name: "Protect ACA subsidies" },
       { path: "taxStrategy.federalPovertyLevelMultiple", name: "ACA poverty level multiple" },
@@ -341,6 +391,7 @@ export const REPORT_TOPICS: readonly ReportTopic[] = [
     title: "Tax rules and tables",
     tier: "advanced",
     section: "variables",
+    rowAppliesWhen: Object.fromEntries(CUSTOM_TAX_PATHS.map((path) => [path, [CUSTOM_TAXES]])),
     rows: [
       { path: "medicare", name: "Medicare" },
       { path: "irmaa", name: "IRMAA" },

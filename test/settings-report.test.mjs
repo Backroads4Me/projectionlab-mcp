@@ -172,8 +172,58 @@ test("combined rows read references, account names, and withdrawal bounds", asyn
 
   const main = await report({ planIdentifier: "Main Plan" });
   const roth = block(main, "### Tax strategy and Roth conversions");
-  assert.match(roth, /\| \*Roth conversions start\* \| Before current year \|/);
-  assert.match(roth, /\| \*Roth conversions end\* \| Retirement \+2 \|/);
+  assert.match(roth, /\| Roth Conversions: Time Range Start \| Before current year \|/);
+  assert.match(roth, /\| Roth Conversions: Time Range End \| Retirement \+2 \|/);
+});
+
+test("Roth conversion rows read v5 references, source accounts, and the annual cap", async () => {
+  const data = exportWithSettings();
+  const plan = data.documents.plans[0];
+  const account = plan.accounts.events.find((event) => event.name === "Brokerage");
+  account.accountId = "cf_account_1";
+  plan.variables.rothConversionStrategy = {
+    enabled: true,
+    start: { type: "age", personId: "me", years: 60, precision: "yearly", modifier: "exclude" },
+    end: { type: "year", value: "2040-01-01" },
+    sourceAccountIds: ["cf_account_1"],
+    maxAnnualAmount: 50000,
+  };
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  const roth = block(text, "### Tax strategy and Roth conversions");
+  assert.match(roth, /\| Roth Conversions: Time Range Start \| after age 60 \|/);
+  assert.match(roth, /\| Roth Conversions: Time Range End \| 2040 \|/);
+  assert.match(roth, /\| Roth Conversions: Source Accounts \(All Tax-Deferred \/ Specific Accounts\) \| Brokerage \|/);
+  assert.match(roth, /\| Roth Conversions: Annual Cap \| \$50,000 \|/);
+  assert.doesNotMatch(text, /precision|personId|cf_account_1/);
+
+  plan.variables.rothConversionStrategy.enabled = false;
+  const off = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  const unused = block(off, "## Not in effect with the current choices");
+  assert.match(unused, /\| Roth Conversions: Annual Cap \| \$50,000 \| Roth Conversions is On \|/);
+  assert.match(block(off, "## Main settings"), /\| Roth Conversions \| Off \|/);
+});
+
+test("custom tax inputs are not in effect while taxes are estimated", async () => {
+  const data = exportWithSettings();
+  const plan = data.documents.plans[0];
+  Object.assign(plan.variables, {
+    estimateTaxes: true,
+    incomeTaxMode: "flat",
+    effectiveIncomeTaxRate: 12,
+    capGainsMode: "flat",
+    capGainsTaxRate: 15,
+    medicare: true,
+  });
+  const text = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  const unused = block(text, "## Not in effect with the current choices");
+  assert.match(unused, /\| \*Effective income tax rate\* \| 12 \| \*Estimate taxes\* is Off \|/);
+  assert.match(unused, /\*Capital gains tax rate\*/);
+  assert.doesNotMatch(unused, /\*Medicare\*/);
+
+  plan.variables.estimateTaxes = false;
+  const custom = (await runTool({ planIdentifier: "Main Plan" }, data)).content[0].text;
+  assert.doesNotMatch(custom, /Effective income tax rate\* \| 12 \| \*Estimate/);
+  assert.match(custom, /\| \*Effective income tax rate\* \| 12 \|/);
 });
 
 test("settings the current choices leave unused move to Not in effect", async () => {

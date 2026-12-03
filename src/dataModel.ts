@@ -53,6 +53,15 @@ const FRAC = "decimal fraction";
 const DOLLARS = "dollars";
 const YEARS = "years";
 
+// Roth conversion time range shapes, observed in ProjectionLab 5.0.0's Roth
+// Conversion Settings drawer.
+const ROTH_TIME_NOTE =
+  'Shapes: keyword { "type": "keyword", "value": "now" | "beforeCurrentYear" | "endOfPlan", "modifier": "include" }; ' +
+  'milestone { "type": "milestone", "value": <milestone id>, "modifier": "include" }; ' +
+  'year { "type": "year", "value": "YYYY-01-01" }; ' +
+  'age { "type": "age", "personId": "me" | <person id>, "years": <number>, "precision": "yearly", "modifier": "include" | "exclude" }, ' +
+  'where "include" is the age picker\'s From and "exclude" its After.';
+
 // Life expectancy timing shapes, from ProjectionLab 5.0.0's time-binding
 // constructors (app-code).
 const TIMING_NOTE =
@@ -267,7 +276,39 @@ const PLAN_SETTINGS_GROUPS: readonly DataModelGroup[] = [
       },
       "rothConversionStrategy.enabled": {
         description: "Enables strategic Roth conversions.",
-        evidence: "ui-label",
+        note:
+          "Turning conversions off stores only enabled: false; start, end, sourceAccountIds and " +
+          "maxAnnualAmount stay stored as they were, with no underscore copy.",
+        evidence: "observed",
+      },
+      "rothConversionStrategy.sourceAccountIds": {
+        description:
+          "Tax-deferred accounts Roth conversions draw from. Absent means all tax-deferred accounts.",
+        enabledBy: "rothConversionStrategy.enabled",
+        note:
+          "An array of account id strings; Specific Accounts starts it as []. Choosing All " +
+          "Tax-Deferred removes the key.",
+        evidence: "observed",
+      },
+      "rothConversionStrategy.start": {
+        description:
+          "When Roth conversions may begin. Absent means any time during the plan.",
+        enabledBy: "rothConversionStrategy.enabled",
+        note: ROTH_TIME_NOTE,
+        evidence: "observed",
+      },
+      "rothConversionStrategy.end": {
+        description: "When Roth conversions stop.",
+        enabledBy: "rothConversionStrategy.enabled",
+        note: `${ROTH_TIME_NOTE} Added with start; the default end is { "type": "keyword", "value": "endOfPlan", "modifier": "include" }.`,
+        evidence: "observed",
+      },
+      "rothConversionStrategy.maxAnnualAmount": {
+        description: "Most that may be converted in one year. Absent means no annual cap.",
+        units: DOLLARS,
+        enabledBy: "rothConversionStrategy.enabled",
+        note: "Remove annual cap deletes the key.",
+        evidence: "observed",
       },
       "gainHarvestingStrategy.enabled": {
         description: "Enables systematic harvesting within the zero capital gains bracket.",
@@ -1647,6 +1688,7 @@ const TEXTBOOK = "Optimize > Drawdown Strategy > Textbook Withdrawals";
 const strategyAt = (name: string) => `${TEXTBOOK}, Strategy "${name}"`;
 const INCOME = "Plan > income event";
 const FLEX = "Optimize > Flexible Spending";
+const ROTH = "Optimize > Roth Conversions > Roth Conversion Settings";
 const EXPENSE = "Plan > expense event";
 const DETAILS = "Net Worth > account or asset > Details (also the Details tab in the plan)";
 const ACCOUNT_PLAN = "Plan > Accounts > account > Plan";
@@ -1696,6 +1738,17 @@ export const UI_LABELS_V5: Readonly<
     "withholding.taxDeferred": ["Tax-Deferred Withdrawals", `${TAX} > Withholding`],
     "withholding.taxable": ["Taxable Withdrawals", `${TAX} > Withholding`],
     "withholding.conversions": ["Conversions", `${TAX} > Withholding`],
+    "rothConversionStrategy.enabled": ["Roth Conversions", ROTH],
+    "rothConversionStrategy.sourceAccountIds": [
+      "Source Accounts (All Tax-Deferred / Specific Accounts)",
+      `${ROTH} (Roth Conversions on)`,
+    ],
+    "rothConversionStrategy.start": ["Time Range Start", `${ROTH} (Roth Conversions on, + Add time range)`],
+    "rothConversionStrategy.end": ["Time Range End", `${ROTH} (Roth Conversions on, + Add time range)`],
+    "rothConversionStrategy.maxAnnualAmount": [
+      "Annual Cap",
+      `${ROTH} (Roth Conversions on, + Add annual cap)`,
+    ],
     incomeTaxModifier: ["Income Tax Modifier", `${TAX} > More Options`],
     capGainsModifier: ["Capital Gains Tax Modifier", `${TAX} > More Options`],
     "taxStrategy.bracketRate": ["Tax Bracket", "Plan overview > Tax Strategy"],

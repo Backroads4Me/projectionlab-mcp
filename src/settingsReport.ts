@@ -247,8 +247,11 @@ function planView(rawPlan: PlanObj): PlanView {
   for (const event of getEvents(accountSection)) {
     if (!event || typeof event !== "object") continue;
     const { id, name } = event as PlanObj;
-    if (typeof id === "string" && typeof name === "string" && name !== "") {
-      accounts.set(id, name);
+    const { accountId } = event as PlanObj;
+    if (typeof name === "string" && name !== "") {
+      if (typeof id === "string") accounts.set(id, name);
+      // A setting may name the Current Finances account the event links to.
+      if (typeof accountId === "string") accounts.set(accountId, name);
     }
   }
   return {
@@ -360,21 +363,20 @@ function readCell(
     return { present: true, text: formatBound(enabled, amount, type), raw };
   }
   if (kind === "reference") {
-    const reference = {
-      type: value(`${prefix}type`),
-      value: value(`${prefix}value`),
-      modifier: value(`${prefix}modifier`),
-    };
-    const text =
-      reference.type === "keyword" && typeof reference.value === "string"
-        ? words(reference.value)
-        : startLabel(reference, view.milestones);
-    const modifier =
-      typeof reference.modifier === "string" ? ` (${reference.modifier})` : "";
+    const text = referenceText(
+      {
+        type: value(`${prefix}type`),
+        value: value(`${prefix}value`),
+        modifier: value(`${prefix}modifier`),
+        years: value(`${prefix}years`),
+        personId: value(`${prefix}personId`),
+      },
+      view.milestones,
+    );
     // Milestone ids are per plan, so a resolved reference compares by its words.
     return text === undefined
       ? { present: true, text: formatList(raw), raw }
-      : { present: true, text: text + modifier, raw: [text + modifier] };
+      : { present: true, text, raw: [text] };
   }
   // curve: { type, data: [ { x, y } ] }, or a schedule stored as one array
   const type = value(`${prefix}type`);
@@ -389,6 +391,35 @@ function readCell(
         : formatList(raw),
     raw,
   };
+}
+
+/**
+ * A time reference in words. ProjectionLab 5 stores an age as
+ * `{type: "age", personId, years, modifier}`, where modifier "include" reads
+ * "from" and "exclude" reads "after"; a year as `{type: "year", value:
+ * "YYYY-01-01"}`; a keyword or milestone with modifier "include" or
+ * "exclude" (shown in parentheses), or a milestone with a number of years.
+ */
+function referenceText(
+  reference: { type: unknown; value: unknown; modifier: unknown; years: unknown; personId: unknown },
+  milestones: ReadonlyMap<string, string>,
+): string | undefined {
+  const { type, modifier } = reference;
+  if (type === "age" && typeof reference.years === "number") {
+    const whose = reference.personId === undefined || reference.personId === "me" ? "" : "partner ";
+    const from = modifier === "exclude" ? "after" : "from";
+    return `${from} ${whose}age ${reference.years}`;
+  }
+  if (type === "year" && typeof reference.value === "string") {
+    const year = /^(\d{4})-01-01$/.exec(reference.value);
+    return year ? year[1] : reference.value;
+  }
+  const text =
+    type === "keyword" && typeof reference.value === "string"
+      ? words(reference.value)
+      : startLabel(reference, milestones);
+  if (text === undefined) return undefined;
+  return typeof modifier === "string" ? `${text} (${modifier})` : text;
 }
 
 function valueCell(

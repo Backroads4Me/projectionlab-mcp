@@ -6,9 +6,10 @@ import { MIN_EXTENSION_VERSION } from "./types/wire.js";
 import { compareVersions } from "./versionCompare.js";
 
 const SERVER_FIX =
-  "To update it, fully quit and reopen the AI assistant's host so npx fetches the new release; " +
-  "if the old version is still reported afterwards, set the server args in the host " +
-  "configuration to -y projectionlab-mcp@latest.";
+  "Ask the user whether they want to update now. Updating means fully quitting and reopening the " +
+  "AI assistant's host, which ends this conversation, so npx fetches the new release; if the old " +
+  "version is still reported afterwards, set the server args in the host configuration to " +
+  "-y projectionlab-mcp@latest. If they would rather wait, carry on with their request.";
 
 const EXTENSION_FIX =
   "The browser's extension store normally updates it on its own: MCP Bridge for ProjectionLab is on " +

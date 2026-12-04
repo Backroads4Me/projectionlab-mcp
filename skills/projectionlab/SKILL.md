@@ -32,11 +32,14 @@ check with `UNSUPPORTED_API_VERSION`, and nothing is read or written there.
 
 `notices` are plain sentences about the server's release, never connection
 failures. When the list is not empty, tell the user each one once, in plain
-words, then carry on; do not repeat them later in the session and do not refuse
-to work because of them. The fix for an out-of-date server is quitting and
-reopening the AI assistant's host so `npx` fetches the new release; if it still
+words, with the steps it gives; do not repeat them later in the session and do
+not refuse to work because of them. For an available server update, ask the
+user whether they want to update now; if they would rather wait, carry on with
+their request. Updating means quitting and reopening the AI assistant's host,
+which ends the conversation, so `npx` fetches the new release; if it still
 reports the old version, set the server args to
-`["-y", "projectionlab-mcp@latest"]`. The extension's release is not locked
+`["-y", "projectionlab-mcp@latest"]`. If you can edit the host's configuration,
+you may offer to set those args; the restart is the user's to do. The extension's release is not locked
 to the server's release: the browser's store keeps it current on its own, and
 the server speaks only if the connected extension is older than its minimum
 required version. When guiding a user to install the store version over an older

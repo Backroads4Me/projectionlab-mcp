@@ -567,6 +567,34 @@ test("all five prompts register and name only real tools", async () => {
   }
 });
 
+// Every resource URI registered in src/resources.
+const RESOURCE_URIS = new Set(
+  readdirSync(new URL("../src/resources/", import.meta.url))
+    .filter((file) => file.endsWith(".ts"))
+    .flatMap((file) => [
+      ...readFileSync(new URL(`../src/resources/${file}`, import.meta.url), "utf8")
+        .matchAll(/registerResource\(\s*"[^"]+",\s*"(projectionlab:\/\/[a-z-]+)"/g),
+    ])
+    .map(([, uri]) => uri),
+);
+
+test("server instructions and the guide name only real tools and resources", async () => {
+  const { SERVER_INSTRUCTIONS, readGuide } = await import("../dist/instructions.js");
+  assert.ok(RESOURCE_URIS.has("projectionlab://guide"), "resource URIs were collected");
+  for (const [label, text] of [
+    ["SERVER_INSTRUCTIONS", SERVER_INSTRUCTIONS],
+    ["SKILL.md", readGuide()],
+  ]) {
+    // \b skips host-prefixed forms such as mcp__projectionlab__.
+    for (const [, tool] of text.matchAll(/\bprojectionlab_([a-z][a-z_]*)/g)) {
+      assert.ok(TOOL_SUFFIXES.has(tool), `${label} names unknown tool projectionlab_${tool}`);
+    }
+    for (const [uri] of text.matchAll(/projectionlab:\/\/[a-z-]+/g)) {
+      assert.ok(RESOURCE_URIS.has(uri), `${label} names unknown resource ${uri}`);
+    }
+  }
+});
+
 test("prompt tool calls carry the plan name as valid JSON arguments", async () => {
   const server = fakeServer();
   registerPrompts(server, fakeBridge({ plans: [] }));

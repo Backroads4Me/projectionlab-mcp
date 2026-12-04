@@ -8,20 +8,38 @@ ProjectionLab 5 operates under Plugin API contract 2, using a multi-document exp
 
 ## How to use this reference
 
-- **Explain, do not recommend.** Say what a term means, what ProjectionLab does
-  with it, and what the user can look at in the app to decide. Do not tell the
-  user what to do with their money and do not predict a personal outcome. This
-  is information and education, not personalized financial advice; the decision
-  belongs to the user and a licensed professional.
-- **Concepts only; ProjectionLab owns the yearly figures.** The app applies the
-  current tax brackets, standard deduction, IRMAA tiers, RMD ages, contribution
-  limits and ACA subsidies, and the user sees those numbers in the app (Tax
-  Analytics). Never state a yearly figure from memory: they change every year.
-  Ask the user to read the current one in ProjectionLab.
+- **Suggest, then verify in ProjectionLab.** Explain what a term means and what
+  ProjectionLab does with it, point out weak spots in the plan, and suggest
+  changes worth trying. Whether a change helps is settled by ProjectionLab's
+  results once the change is made, on a clone or with the user's approval, not
+  by your own estimate. Do not recommend specific securities, funds or
+  products; the decision belongs to the user.
+- **ProjectionLab is the authority on what it computes.** Projections, Chance
+  of Success, yearly taxes, MAGI, RMDs, ACA subsidies and IRMAA come from
+  ProjectionLab: read them with projectionlab_get_projection and
+  projectionlab_get_chance_of_success, or ask the user to read them in the app
+  (Tax Analytics, Cash Flow). Never present your own number in place of one.
+  You may calculate or estimate to guide the user, for example the rough room
+  left below a bracket edge starting from ProjectionLab's taxable income; label
+  it an estimate, and where it and ProjectionLab disagree, ProjectionLab stands.
+- **ProjectionLab owns the yearly figures.** The app applies the current tax
+  brackets, standard deduction, IRMAA tiers, RMD ages, contribution limits and
+  ACA subsidies. Do not state one from memory: they change every year, and a
+  stale figure is the likeliest way an estimate ends up contradicting
+  ProjectionLab. Ask the user to read the current one in the app.
 
 ## Evidence legend
 
-Data model entries for ProjectionLab 5 carry the tag \`[export-shape]\`, meaning the field and its value type appear in a ProjectionLab 5 export; its meaning is not yet confirmed by a stored-value test.
+Data model entries (\`projectionlab://data-model\`) carry one of four tags,
+explained in full in that resource's legend:
+- \`[observed]\`: a value was set through the ProjectionLab 5 UI and the stored
+  value was read back. Writes are refused only on an \`[observed]\` option list.
+- \`[ui-label]\`: the control was seen in the UI; its stored value is not yet
+  confirmed by a stored-value test.
+- \`[app-code]\`: read from ProjectionLab 5.0.0's shipped app code; not yet
+  confirmed by a stored-value test.
+- \`[export-shape]\`: the field and its value type appear in a ProjectionLab 5
+  export; its meaning is not yet confirmed by a stored-value test.
 
 When evaluating plan elements or answering user questions, anchor claims with tags:
 - **[EXACT]**: Verified directly from plan JSON via tool inspection or output.
@@ -166,6 +184,13 @@ slightly differently.
   cash is needed. A large tax-deferred balance can push those forced
   withdrawals into higher brackets and IRMAA tiers, which is the usual reason
   people convert while their income is still low.
+- **Survivor filing status**: after one spouse dies, the survivor generally
+  files as single from the year after the death, so the same income meets
+  narrower brackets and lower IRMAA tiers, and the smaller of the two Social
+  Security benefits stops. Income that was cheap to realize as a couple can
+  cost more for the survivor, which bears on how much to convert while both
+  are alive. Check how the plan's death milestone and survivor income are set
+  up, and read the survivor years' taxes from ProjectionLab.
 
 ## Analysis checklist
 
@@ -510,8 +535,8 @@ export function registerKnowledgeResource(server: McpServer) {
       description:
         "Curated reference: ProjectionLab data model, FIRE/decumulation concepts, " +
         "retirement tax concepts without yearly figures, an analysis checklist, and an " +
-        "index of ProjectionLab help articles. Information and education, not " +
-        "personalized financial advice.",
+        "index of ProjectionLab help articles. Concepts to guide plan changes; " +
+        "ProjectionLab's computed results are the authority, and it recommends no investments.",
       mimeType: "text/markdown",
     },
     async (uri) => ({

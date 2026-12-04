@@ -543,6 +543,8 @@ test("projectionlab://data-model renders the ProjectionLab 5 data model", async 
   // Evidence legend check
   assert.match(markdown, /Evidence tags: \[export-shape\] means/);
   assert.match(markdown, /\[observed\] means a value was set through the ProjectionLab 5 UI/);
+  assert.match(markdown, /\[ui-label\] means the control was seen in the ProjectionLab 5 UI/);
+  assert.match(markdown, /\[app-code\] means the field was read from ProjectionLab 5\.0\.0/);
   assert.match(markdown, /`plan\.alignment\.type` \[observed\]/);
   assert.match(
     markdown,
@@ -590,8 +592,10 @@ test("projectionlab://knowledge renders the ProjectionLab 5 reference", async ()
 
   // Evidence legend check
   assert.match(markdown, /## Evidence legend/);
-  assert.match(markdown, /`\[export-shape\]`/);
-  assert.match(markdown, /is not yet confirmed by a stored-value test/);
+  for (const tag of ["observed", "ui-label", "app-code", "export-shape"]) {
+    assert.match(markdown, new RegExp(`- \`\\[${tag}\\]\`: `), `legend explains [${tag}]`);
+  }
+  assert.match(markdown, /Writes are refused only on an `\[observed\]` option list/);
 
   // Requirement: solo 401k prose without guessed string
   assert.match(markdown, /Solo 401k, Roth Solo 401k, and SEP IRA/);

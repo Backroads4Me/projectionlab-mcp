@@ -191,25 +191,33 @@ Start by calling projectionlab_check_connection, then fetch both plans with proj
 
 ## Tax Optimization Instructions
 
+ProjectionLab is the authority on every figure it computes. Read taxes, MAGI,
+conversions and subsidies from projectionlab_get_projection; where a figure is
+not readable, ask the user to read it in ProjectionLab (projectionlab_find_in_app
+gives the screen, such as Tax Analytics or Cash Flow). You may estimate to guide
+the user, labeled as an estimate, but never in place of a ProjectionLab figure.
+
 Perform a deep tax optimization review of plan "${planName}". Focus on:
 
-1. **Roth Conversion Schedule**: Analyze the current conversion amounts by year. Calculate cumulative conversions and estimated tax brackets each year. Identify years where conversions push into higher brackets unnecessarily.
+1. **Roth Conversion Schedule**: Read the conversion amounts ProjectionLab projects by year (fields income.rothConversions, effectiveTaxRate). Identify years where conversions look likely to push into a higher bracket, starting from ProjectionLab's figures; label any bracket headroom you work out as an estimate.
 
-2. **MAGI Management**: For pre-Medicare years, calculate estimated MAGI (conversions + other income) and compare against ACA subsidy cliffs. For post-Medicare years, check IRMAA thresholds (using 2-year lookback).
+2. **MAGI Management**: For pre-Medicare years, read ACA MAGI and the Premium Tax Credit (fields subsidies.acaMagi, subsidies.acaSubsidies, subsidies.federalPovertyLevelPercent) and note years near a subsidy cliff. For post-Medicare years, read filerVariables.total.irmaaMagi and note the 2-year IRMAA lookback.
 
-3. **Capital Gains Harvesting**: Identify low-income years where long-term capital gains could be harvested at the 0% rate (verify the current-year 0% LTCG threshold for the plan's filing status).
+3. **Capital Gains Harvesting**: Identify low-income years where long-term capital gains might be harvested at the 0% rate. Ask the user for the current-year 0% LTCG threshold for their filing status as ProjectionLab shows it, rather than stating one from memory.
 
-4. **RMD Projections**: Estimate future Required Minimum Distributions from traditional accounts. Will RMDs plus other income push into undesirable brackets? Are conversions sufficient to reduce future RMD burden?
+4. **RMDs**: Ask the user to read the projected Required Minimum Distributions in ProjectionLab where the projection fields do not show them. Will RMDs plus other income push into undesirable brackets? Do the conversions look sufficient to reduce the future RMD burden?
 
-5. **State Tax Implications**: Determine the state of residence from the plan's variables/settings and apply that state's treatment of income, conversions, and capital gains.
+5. **State Tax Implications**: Determine the state of residence from the plan's variables/settings and explain that state's treatment of income, conversions, and capital gains.
 
-6. **Recommendations**: Present optimized conversion schedule in a year-by-year table: [Year | Current Conversion | Recommended | Estimated Bracket | MAGI Impact].
+6. **Changes to Try**: Present candidate conversion schedules in a year-by-year table: [Year | Current Conversion (ProjectionLab) | To Try | Estimated Effect]. Mark every estimate as one. Offer to test the strongest candidates on a copy (projectionlab_clone_plan) and compare ProjectionLab's results for the copy and the original; those results, not the estimates, show whether a change helps.
 
 Start by calling projectionlab_check_connection, then fetch the accounts and variables sections:
 - projectionlab_get_plan_section {"planIdentifier": ${JSON.stringify(planName)}, "section": "accounts"}
 - projectionlab_get_plan_section {"planIdentifier": ${JSON.stringify(planName)}, "section": "variables"}
 - projectionlab_get_plan_section {"planIdentifier": ${JSON.stringify(planName)}, "section": "income"}
-- projectionlab_get_plan_section {"planIdentifier": ${JSON.stringify(planName)}, "section": "milestones"}`,
+- projectionlab_get_plan_section {"planIdentifier": ${JSON.stringify(planName)}, "section": "milestones"}
+Then, with the plan open in ProjectionLab, read its yearly figures:
+- projectionlab_get_projection {"fields": ["income.rothConversions", "effectiveTaxRate", "subsidies.acaMagi", "subsidies.acaSubsidies", "subsidies.federalPovertyLevelPercent", "filerVariables.total.irmaaMagi"]}`,
           },
         },
       ],

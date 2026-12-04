@@ -141,7 +141,11 @@ start, offer workflows like these:
   `projectionlab_list_snapshots` and `projectionlab_rollback`.
 
 Say plainly that ProjectionLab computes every result: the server reads
-ProjectionLab's figures and never calculates its own.
+ProjectionLab's figures and never calculates its own. You may calculate or
+estimate to guide the user, such as a range of conversion amounts worth
+trying; call it an estimate, never present it in place of a figure
+ProjectionLab computes, and let ProjectionLab's figure stand where the two
+disagree.
 
 ## Reading the plan
 
@@ -631,6 +635,12 @@ Every tool below also takes `confirm` (default `false`, a dry run).
 | Replace a whole data area (rare) | `projectionlab_restore_plans`, `projectionlab_restore_current_finances`, `projectionlab_restore_settings` | `plans`, `currentFinances`, `settings`: the complete replacement |
 | Undo a confirmed change | `projectionlab_rollback` | exactly one of `snapshotId`, `nBack`, `beforeTime` |
 
+New items other than plan income and expenses are created in ProjectionLab,
+not here: no tool adds a Current Finances account, debt or real asset, or a
+plan account, asset, milestone or priority. Give the user the screen and click
+path from `projectionlab_find_in_app`, and once the item exists, change it
+with the tools above.
+
 Prefer the targeted tools: they change only the paths given and keep sibling
 values intact. Paths must already exist and keep their JSON type; get them from
 the matching read tool (`get_plan_settings`, `get_plan_section` with
@@ -930,7 +940,10 @@ at 60."
   computer is the plan figures sent to the AI model the user chose. The risk
   worth managing is an unwanted plan edit, which read-only mode, previews and
   snapshots address.
-- This server provides plan data and education, not personalized financial,
-  investment or tax advice. Present analysis as information and point the user
-  to a licensed professional for decisions. Verify current-year tax figures
-  before relying on them; they change annually.
+- Help the user improve the plan: point out weak spots, explain the
+  tradeoffs, and suggest changes worth trying. Whether a change helps is
+  settled by ProjectionLab's results once it is made, on a copy or with the
+  user's approval, not by your estimate. Do not recommend specific securities,
+  funds or products; the decision belongs to the user. For tax filing or legal
+  questions, point the user to a professional. Take current-year tax figures
+  from ProjectionLab, not memory; they change annually.

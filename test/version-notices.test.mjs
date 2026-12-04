@@ -33,7 +33,9 @@ test("rule 1: npm has a newer server release", () => {
   assert.equal(notices.length, 1);
   assert.match(notices[0], /server is running version 1\.4\.0/);
   assert.match(notices[0], /1\.5\.0 is available on npm/);
-  assert.match(notices[0], /quit and reopen/);
+  assert.match(notices[0], /Ask the user whether they want to update now/);
+  assert.match(notices[0], /quitting and reopening the AI assistant's host, which ends this conversation/);
+  assert.match(notices[0], /If they would rather wait, carry on with their request/);
   assert.match(notices[0], /-y projectionlab-mcp@latest/);
 });
 

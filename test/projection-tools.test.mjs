@@ -335,3 +335,96 @@ test("get_chance_of_success reports progress, no run, and a gated account", asyn
   assert.equal(gated.gated, true);
   assert.equal(gated.chanceOfSuccessPercent, undefined);
 });
+
+const { registerSelectPlanTool, selectPlanInApp } = await import("../dist/tools/selectPlan.js");
+const PLAN_B = { id: "plan_b", name: "Early Retirement" };
+
+function switchableBridge({ writesEnabled = true, switchAfter = 1, neverSwitch = false } = {}) {
+  let active = PLAN;
+  let pending = null;
+  let reads = 0;
+  let mcRunning = false;
+  const restored = [];
+  const settings = { plan: { activeId: PLAN.id, baselineId: PLAN.id }, montecarlo: { randomSeed: "auto" } };
+  const plans = [PLAN, PLAN_B];
+  return {
+    restored,
+    editAccess: async () => (writesEnabled ? "enabled" : "disabled"),
+    apiContract: async () => ({ apiVersion: "5.0.0", layout: "v5", methods: ["exportData", "restoreSettings"] }),
+    exportData: async () => ({ schema: 5, documents: { plans, settings: structuredClone(settings) } }),
+    restoreSettings: async (next) => {
+      restored.push(structuredClone(next));
+      settings.plan = structuredClone(next.plan);
+      if (!neverSwitch) [pending, reads] = [plans.find((p) => p.id === next.plan?.activeId) ?? null, 0];
+      return {};
+    },
+    appRequest: async (method, options) => {
+      if (method === "appState") {
+        if (pending && ++reads >= switchAfter) [active, pending] = [pending, null];
+        return appState({ activePlan: active, monteCarlo: { ...appState().monteCarlo, running: mcRunning } });
+      }
+      if (method === "openScreen") return { moved: false, route: options.screen === "plan" ? "/plan/overview" : "/chance-of-success" };
+      if (method === "getProjection") return projectionRead({ plan: active });
+      if (method === "getMonteCarlo") return { ...finished, plan: active };
+      if (method === "startMonteCarlo") {
+        mcRunning = true;
+        return { pressed: "Run", runRevisionBefore: 2, plan: active, route: "/chance-of-success" };
+      }
+      throw new Error(`unexpected ${method}`);
+    },
+  };
+}
+
+function registerWithSelect(bridge) {
+  const snaps = [];
+  const snapshots = {
+    create: async (op, sections) => {
+      const s = { id: `snap_${snaps.length + 1}`, op, sections };
+      snaps.push(s);
+      return s;
+    },
+    guard: async (_s, fn) => fn(),
+  };
+  const tools = new Map();
+  const server = { registerTool: (name, _def, fn) => tools.set(name, fn) };
+  registerSelectPlanTool(server, bridge, snapshots);
+  registerProjectionTools(server, bridge, snapshots);
+  return { tools, snaps, snapshots };
+}
+
+test("select_plan switches plans, preserves settings, no-ops when active, and enforces guards", async () => {
+  const bridge = switchableBridge({ switchAfter: 2 });
+  const { tools, snaps, snapshots } = registerWithSelect(bridge);
+  const select = tools.get("projectionlab_select_plan");
+
+  const switched = parse(await select({ planIdentifier: "Early" }));
+  assert.equal(switched.switched, true);
+  assert.deepEqual(switched.activePlan, PLAN_B);
+  assert.deepEqual(bridge.restored[0], { plan: { activeId: PLAN_B.id, baselineId: PLAN.id }, montecarlo: { randomSeed: "auto" } });
+  assert.equal(snaps.length, 1);
+
+  assert.equal(parse(await select({ planIdentifier: PLAN_B.id })).switched, false);
+  assert.equal(bridge.restored.length, 1);
+  assert.equal(parse(await select({ planIdentifier: "Missing" })).error, "INVALID_INPUT");
+
+  const ro = registerWithSelect(switchableBridge({ writesEnabled: false })).tools.get("projectionlab_select_plan");
+  assert.equal(parse(await ro({ planIdentifier: PLAN_B.id })).error, "READ_ONLY_MODE");
+
+  await assert.rejects(
+    () => selectPlanInApp(switchableBridge({ neverSwitch: true }), snapshots, PLAN_B.id, { pollMs: 5, timeoutMs: 20 }),
+    (err) => err instanceof ProjectionLabError && err.code === "TIMEOUT",
+  );
+});
+
+test("projection tools auto-switch plans when edits are enabled and return PLAN_NOT_ACTIVE when read-only", async () => {
+  const bridge = switchableBridge();
+  const { tools } = registerWithSelect(bridge);
+
+  assert.equal(parse(await tools.get("projectionlab_get_projection")({ planId: "Early" })).plan.id, PLAN_B.id);
+  assert.equal(parse(await tools.get("projectionlab_get_chance_of_success")({ planId: "Early" })).plan.id, PLAN_B.id);
+  assert.equal(parse(await tools.get("projectionlab_run_chance_of_success")({ planId: PLAN.name })).plan.id, PLAN.id);
+  assert.equal(bridge.restored.length, 2);
+
+  const roTools = registerWithSelect(switchableBridge({ writesEnabled: false })).tools;
+  assert.equal(parse(await roTools.get("projectionlab_get_projection")({ planId: PLAN_B.id })).error, "PLAN_NOT_ACTIVE");
+});

@@ -36,6 +36,7 @@ import { registerRestoreTools } from "./tools/restore.js";
 import { registerSnapshotTools } from "./tools/snapshots.js";
 import { registerFindInAppTool } from "./tools/findInApp.js";
 import { registerProjectionTools } from "./tools/projection.js";
+import { registerSelectPlanTool } from "./tools/selectPlan.js";
 import { registerListChangesTool } from "./tools/listChanges.js";
 
 // Resources
@@ -89,7 +90,9 @@ async function main() {
   registerFindInAppTool(server);
   // Read ProjectionLab's own results from the user's tab and start its runs;
   // they change no plan data, so they sit outside the edits switch.
-  registerProjectionTools(server, bridge);
+  // When edits are enabled, passing planId also switches the active plan automatically.
+  registerProjectionTools(server, bridge, snapshots);
+  registerSelectPlanTool(server, bridge, snapshots);
 
   // Register write tools
   registerUpdateAccountTool(server, bridge, snapshots);

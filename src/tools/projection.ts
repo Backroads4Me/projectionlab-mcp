@@ -17,6 +17,8 @@ import type { Bridge } from "../bridge.js";
 import { errorResult, ProjectionLabError } from "../errors.js";
 import { toJson } from "../json.js";
 import { redactSecrets } from "../redact.js";
+import type { SnapshotManager } from "../snapshot.js";
+import { selectPlanInApp } from "./selectPlan.js";
 
 /** How often the server reads the page while it waits. Each read is its own
  * operation, so the clock runs in Node and a hidden tab's throttled timers
@@ -39,9 +41,33 @@ function requireActivePlan(active: PlanRef, planId: string | undefined): void {
     "PLAN_NOT_ACTIVE",
     `Plan ${planId} is not the active plan. ProjectionLab computes results only for the plan open in the app, ` +
       `which is "${active.name}" (${active.id}).`,
-    "Read the active plan's results, or ask the user to open the other plan in ProjectionLab (the plan switcher " +
-      "in the sidebar) and try again.",
+    "Read the active plan's results, enable agent plan edits so MCP can switch plans automatically, or open the other plan in ProjectionLab and try again.",
   );
+}
+
+/** Ensure `planId` is active, auto-switching via `selectPlanInApp` when edits are enabled. */
+async function ensureActivePlan(
+  bridge: Bridge,
+  snapshots: SnapshotManager | undefined,
+  state: AppState,
+  planId: string | undefined,
+): Promise<AppState> {
+  if (
+    planId === undefined ||
+    planId === state.activePlan.id ||
+    planId.toLowerCase() === state.activePlan.name.toLowerCase()
+  ) {
+    return state;
+  }
+  if (!snapshots) requireActivePlan(state.activePlan, planId);
+  try {
+    return (await selectPlanInApp(bridge, snapshots!, planId)).state;
+  } catch (err) {
+    if (err instanceof ProjectionLabError && err.code === "READ_ONLY_MODE") {
+      requireActivePlan(state.activePlan, planId);
+    }
+    throw err;
+  }
 }
 
 const amount = (value: number | null): string =>
@@ -186,12 +212,14 @@ async function settledProjection(
   );
 }
 
-export function registerProjectionTools(server: McpServer, bridge: Bridge) {
+export function registerProjectionTools(server: McpServer, bridge: Bridge, snapshots?: SnapshotManager) {
   const planIdArg = z
     .string()
     .min(1)
     .optional()
-    .describe("The plan to read. Must be the plan open in ProjectionLab; omit it to use that plan.");
+    .describe(
+      "Plan ID or name to read/run. Omit to use the plan currently open in ProjectionLab; when another plan is named and plan edits are enabled, MCP switches to it automatically.",
+    );
 
   server.registerTool(
     "projectionlab_get_projection",
@@ -245,8 +273,7 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
     },
     async ({ planId, afterProjection, fromYear, toYear, fields, allEvents }) => {
       try {
-        const state = await readAppState(bridge);
-        requireActivePlan(state.activePlan, planId);
+        const state = await ensureActivePlan(bridge, snapshots, await readAppState(bridge), planId);
         let moved = false;
         if (!state.planScreen) {
           moved = (await openAppScreen(bridge, "plan")).moved;
@@ -330,8 +357,7 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
     },
     async ({ planId }) => {
       try {
-        const state = await readAppState(bridge);
-        requireActivePlan(state.activePlan, planId);
+        const state = await ensureActivePlan(bridge, snapshots, await readAppState(bridge), planId);
         if (state.monteCarlo.running) {
           const next = nextRunRevision(state.monteCarlo.runRevision);
           throw new ProjectionLabError(
@@ -456,13 +482,17 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
             "Pass afterRunRevision after a confirmed write, or runRevision after projectionlab_run_chance_of_success.",
           );
         }
+        const expectedPlanId =
+          planId === undefined
+            ? undefined
+            : (await ensureActivePlan(bridge, snapshots, await readAppState(bridge), planId)).activePlan.id;
         const read = await readChanceOfSuccess(bridge, {
           metric,
           percentiles,
           fromYear,
           toYear,
         });
-        requireActivePlan(read.plan, planId);
+        requireActivePlan(read.plan, expectedPlanId);
         const name = read.plan.name;
         if (read.gated) {
           return text({

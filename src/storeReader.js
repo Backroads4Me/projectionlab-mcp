@@ -363,7 +363,7 @@ export async function storeReaderRequest(request) {
           : "ProjectionLab is in Compare mode. Ask the user to leave Compare mode before switching plans.",
       );
     }
-    if (stores.get("worker")?.monteCarloState?.running === true) {
+    if (monteCarloRunning(stores)) {
       throw fail("RUN_IN_PROGRESS", "A Chance of Success run is in progress. Wait for it to finish before switching plans.");
     }
     const planStore = stores.get("plan");
@@ -387,16 +387,20 @@ export async function storeReaderRequest(request) {
     return { switched: true, previousPlan, activePlan, route };
   }
 
+  function monteCarloRunning(stores) {
+    // Refuse when the worker's running flag is unreadable: startMonteCarlo
+    // needs it because Run is only read-only while running, and selectPlan
+    // needs it so switching plans never interrupts or discards an active run.
+    const running = stores.get("worker")?.monteCarloState?.running;
+    if (typeof running !== "boolean") throw unavailable("Chance of Success run state");
+    return running;
+  }
+
   function startMonteCarlo(stores, router) {
     const path = requireRoutePath(router);
     if (!isChanceOfSuccessScreen(path)) throw fail("RUN_UNAVAILABLE", "The Chance of Success screen is not open.");
     requireNoDialog();
-    // ProjectionLab marks the Run button read-only during a run, not disabled, so
-    // this flag is the only guard against pressing Run twice: refuse when it is
-    // unreadable.
-    const running = stores.get("worker")?.monteCarloState?.running;
-    if (typeof running !== "boolean") throw unavailable("Chance of Success run state");
-    if (running) throw fail("RUN_IN_PROGRESS", "A Chance of Success run is already in progress.");
+    if (monteCarloRunning(stores)) throw fail("RUN_IN_PROGRESS", "A Chance of Success run is already in progress.");
     const buttons = [...globalThis.document.querySelectorAll('button[aria-label="Run"], button[aria-label="Re-run"]')];
     const button = buttons.find((candidate) => !candidate.disabled && candidate.getClientRects().length > 0);
     if (!button) throw fail("RUN_UNAVAILABLE", "ProjectionLab's Run button is missing or disabled.");

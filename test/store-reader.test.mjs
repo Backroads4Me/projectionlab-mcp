@@ -467,9 +467,17 @@ test("selectPlan switches active plan via plan store and guards against dialogs,
   install({ overrides: { compare: { isComparing: "yes", isWhatIf: false, compare: { active: false } } } });
   assert.equal((await call("plan_b")).error.code, "APP_RESULTS_UNAVAILABLE");
 
-  // Refuse when a Chance of Success run is in flight.
+  // Refuse when a Chance of Success run is in flight or its run state cannot be read.
   install({ overrides: { worker: { monteCarloState: { running: true } } } });
   assert.equal((await call("plan_b")).error.code, "RUN_IN_PROGRESS");
+
+  install({ overrides: { worker: undefined } });
+  assert.equal((await call("plan_b")).error.code, "APP_RESULTS_UNAVAILABLE");
+  assert.equal(page.stores.get("plan").plan.id, "plan_a");
+
+  install({ overrides: { worker: { monteCarloState: { running: "no" } } } });
+  assert.equal((await call("plan_b")).error.code, "APP_RESULTS_UNAVAILABLE");
+  assert.equal(page.stores.get("plan").plan.id, "plan_a");
 
   // Refuse when planStore lacks selectPlan or returns truthy without switching.
   install({ overrides: { plan: { plan: { id: "plan_a", name: "Sample plan" } } } });

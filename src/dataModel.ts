@@ -19,7 +19,7 @@ import { ProjectionLabError } from "./errors.js";
  * confirmed against ProjectionLab 4.6.0 and carried as export-shape, are
  * listed; fields known from names alone are left out entirely.
  */
-export const DATA_MODEL_V5_PROJECTIONLAB_VERSION = "5.0.0";
+export const DATA_MODEL_V5_PROJECTIONLAB_VERSION = "5.0.1";
 
 export type DataModelEvidence = "observed" | "ui-label" | "export-shape" | "app-code";
 

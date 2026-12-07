@@ -11,7 +11,7 @@
  */
 import { UI_LABELS_V5 } from "./dataModel.js";
 
-export const APP_MAP_PROJECTIONLAB_VERSION = "5.0.0";
+export const APP_MAP_PROJECTIONLAB_VERSION = "5.0.1";
 
 export type AppMapEvidence = "bundle" | "observed";
 

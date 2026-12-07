@@ -21,7 +21,8 @@ process.env.LOG_LEVEL = "error";
 const { registerDataModelResource } = await import(
   "../dist/resources/dataModel.js"
 );
-const { matchDataModelField, UI_LABELS_V5 } = await import("../dist/dataModel.js");
+const { DATA_MODEL_V5_PROJECTIONLAB_VERSION, matchDataModelField, UI_LABELS_V5 } =
+  await import("../dist/dataModel.js");
 const { renderDataModelMarkdown } = await import(
   "../dist/resources/dataModel.js"
 );
@@ -145,7 +146,7 @@ test("data-model resource is version-stamped and names each rate's scale", async
   const server = fakeServer();
   registerDataModelResource(server);
   const markdown = await resourceText(server, "projectionlab://data-model");
-  assert.match(markdown, /^# ProjectionLab Data Model \(ProjectionLab 5\.0\.0\)/);
+  assert.ok(markdown.startsWith(`# ProjectionLab Data Model (ProjectionLab ${DATA_MODEL_V5_PROJECTIONLAB_VERSION})\n`));
   assert.match(markdown, /\[export-shape\][^]*not yet confirmed by a stored-value test/);
   assert.doesNotMatch(markdown, /ProjectionLab 4/);
   assert.match(

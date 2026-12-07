@@ -525,8 +525,10 @@ Change the plan only when the user explicitly asks for that change.
 - Never remove the Retirement or the Life Expectancy milestone. ProjectionLab
   always keeps both.
 - Never state a yearly tax figure, bracket, threshold or deduction from
-  memory; they change every year. Use `projectionlab://knowledge` for the
-  concepts and have the user check current figures.
+  memory; they change every year, and ProjectionLab 5.0.1+ also applies
+  published nominal schedules for upcoming years before January 1 instead of
+  inflating the current year's figures. Use `projectionlab://knowledge` for
+  the concepts and have the user check current figures.
 - Never call a write tool before `projectionlab_check_connection` returns
   `browser`, `pageLoaded`, `apiAvailable` and `apiKeyValid` all `true`.
 - Never replace a whole section when a targeted tool can make the change.

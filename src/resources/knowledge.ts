@@ -24,9 +24,13 @@ ProjectionLab 5 operates under Plugin API contract 2, using a multi-document exp
   it an estimate, and where it and ProjectionLab disagree, ProjectionLab stands.
 - **ProjectionLab owns the yearly figures.** The app applies the current tax
   brackets, standard deduction, IRMAA tiers, RMD ages, contribution limits and
-  ACA subsidies. Do not state one from memory: they change every year, and a
-  stale figure is the likeliest way an estimate ends up contradicting
-  ProjectionLab. Ask the user to read the current one in the app.
+  ACA subsidies; starting in ProjectionLab 5.0.1, it also uses published nominal
+  schedules for upcoming years (such as next year's published brackets and
+  limits) directly before the calendar rolls over rather than scaling current
+  year figures by the plan's inflation assumption. Do not state one from
+  memory: they change every year, and a stale figure is the likeliest way an
+  estimate ends up contradicting ProjectionLab. Ask the user to read the
+  current one in the app.
 
 ## Evidence legend
 

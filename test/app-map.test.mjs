@@ -9,8 +9,14 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
-const { APP_SCREENS, appFields, findInApp, renderAppMapMarkdown, screenForLocation } =
-  await import("../dist/appMap.js");
+const {
+  APP_MAP_PROJECTIONLAB_VERSION,
+  APP_SCREENS,
+  appFields,
+  findInApp,
+  renderAppMapMarkdown,
+  screenForLocation,
+} = await import("../dist/appMap.js");
 const { UI_LABELS_V5 } = await import("../dist/dataModel.js");
 const { registerAppMapResource } = await import("../dist/resources/appMap.js");
 const { registerFindInAppTool } = await import("../dist/tools/findInApp.js");
@@ -89,7 +95,7 @@ test("findInApp says so when nothing matches", () => {
 
 test("the markdown map lists every screen and field", () => {
   const text = renderAppMapMarkdown();
-  assert.match(text, /^# ProjectionLab 5\.0\.0 App Map/);
+  assert.ok(text.startsWith(`# ProjectionLab ${APP_MAP_PROJECTIONLAB_VERSION} App Map\n`));
   for (const screen of APP_SCREENS) assert.ok(text.includes(`### ${screen.name} [`), screen.id);
   for (const field of appFields()) assert.ok(text.includes(`(\`${field.path}\`)`), field.path);
   assert.doesNotMatch(text, /—/);
@@ -109,7 +115,7 @@ async function connect() {
 test("projectionlab://app-map and the find tool work through the MCP protocol", async () => {
   const client = await connect();
   const resource = await client.readResource({ uri: "projectionlab://app-map" });
-  assert.match(resource.contents[0].text, /^# ProjectionLab 5\.0\.0 App Map/);
+  assert.ok(resource.contents[0].text.startsWith(`# ProjectionLab ${APP_MAP_PROJECTIONLAB_VERSION} App Map\n`));
 
   const { tools } = await client.listTools();
   const tool = tools.find((t) => t.name === "projectionlab_find_in_app");

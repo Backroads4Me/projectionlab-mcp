@@ -95,7 +95,7 @@ export function isForcedConnectChange(changes, { authed = false } = {}) {
 }
 
 /** The optional behaviors this executor supports (src/types/wire.ts HelloFrame.features). */
-export const EXECUTOR_FEATURES = ["expectApiVersion", "appResults", "storeReads"];
+export const EXECUTOR_FEATURES = Object.freeze(["expectApiVersion", "appResults", "storeReads", "selectPlan"]);
 
 /**
  * The hello frame. instanceId and takeover are omitted when absent or not
@@ -118,7 +118,7 @@ export function buildSettingsFrame(allowEdits) {
 /**
  * Store-reader and action methods served by src/storeReader.js.
  */
-export const STORE_READER_METHODS = Object.freeze(["readStores", "openScreen", "startMonteCarlo"]);
+export const STORE_READER_METHODS = Object.freeze(["readStores", "openScreen", "startMonteCarlo", "selectPlan"]);
 
 /**
  * Legacy results methods (src/types/wire.ts AppMethod); appState,
@@ -128,11 +128,14 @@ export const STORE_READER_METHODS = Object.freeze(["readStores", "openScreen", "
 export const APP_METHODS = Object.freeze(["appState", "openScreen", "getProjection", "startMonteCarlo", "getMonteCarlo"]);
 
 /**
- * Wire methods that only read (src/types/wire.ts WireMethod). Every other
- * method counts as a write, so a method added to the protocol is refused
- * while the switch is off until it is listed here.
+ * Wire methods allowed while "Enable agent plan edits" is off (src/types/wire.ts
+ * READ_METHODS). Every other method counts as a write, so a method added to the
+ * protocol is refused while the switch is off until it is listed here.
+ * `selectPlan` and `startMonteCarlo` mutate app UI/session state (switching the
+ * active plan or pressing Run) without changing plan inputs or settings, and are
+ * listed here intentionally.
  */
-export const READ_METHODS = Object.freeze(["exportData", "getAccounts", "validateApiKey", "describeApi", "waitForApi", "apiVersion", "readStores", ...APP_METHODS]);
+export const READ_METHODS = Object.freeze(["exportData", "getAccounts", "validateApiKey", "describeApi", "waitForApi", "apiVersion", "readStores", "selectPlan", ...APP_METHODS]);
 
 export function isWriteMethod(method) {
   return !READ_METHODS.includes(method);
@@ -199,6 +202,25 @@ export const EARLY_ACCESS_URL_PATTERN = "https://ea.projectionlab.com/*";
  * plus Early Access once the user has allowed it. */
 export function tabPatternsFor(earlyAccessGranted) {
   return earlyAccessGranted ? [APP_URL_PATTERN, EARLY_ACCESS_URL_PATTERN] : [APP_URL_PATTERN];
+}
+
+/**
+ * Prefer a ready, active ProjectionLab tab (prioritizing `focusedWindowId` when
+ * known) when more than one is open, falling back to any ready tab and then
+ * `tabs[0]`.
+ */
+export function pickProjectionLabTab(tabs, focusedWindowId) {
+  if (!Array.isArray(tabs) || tabs.length === 0) return undefined;
+  const ready = (tab) => Boolean(tab) && tab.discarded !== true && tab.status !== "loading";
+  const inFocusedWindow = (tab) => typeof focusedWindowId === "number" && tab?.windowId === focusedWindowId;
+  return (
+    tabs.find((tab) => tab?.active && inFocusedWindow(tab) && ready(tab)) ??
+    tabs.find((tab) => tab?.active && ready(tab)) ??
+    tabs.find(ready) ??
+    tabs.find((tab) => tab?.active && inFocusedWindow(tab)) ??
+    tabs.find((tab) => tab?.active) ??
+    tabs[0]
+  );
 }
 
 /** How long a tab the extension opens may take to finish loading. */

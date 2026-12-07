@@ -1,14 +1,15 @@
 import { storeReaderRequest } from "./storeReader.js";
-import { APP_METHODS, PROTOCOL_VERSION, type WireMethod } from "./types/wire.js";
+import { APP_METHODS, PROTOCOL_VERSION, type HelloFeature, type WireMethod } from "./types/wire.js";
 import { VERSION } from "./version.js";
 
-const STORE_READER_METHODS = ["readStores", "openScreen", "startMonteCarlo"] as const;
+const STORE_READER_METHODS = ["readStores", "openScreen", "startMonteCarlo", "selectPlan"] as const;
+const EXECUTOR_FEATURES: readonly HelloFeature[] = ["expectApiVersion", "storeReads", "selectPlan"];
 
 /** The Plugin API calls the snippet will run; the meta-operations
  * `describeApi`, `waitForApi`, and `apiVersion` are handled by the snippet itself. */
 const PLUGIN_METHODS: readonly Exclude<
   WireMethod,
-  "describeApi" | "waitForApi" | "apiVersion" | "readStores" | (typeof APP_METHODS)[number]
+  "describeApi" | "waitForApi" | "apiVersion" | (typeof STORE_READER_METHODS)[number] | (typeof APP_METHODS)[number]
 >[] = [
   "exportData",
   "getAccounts",
@@ -40,6 +41,7 @@ export function buildBootstrapSnippet(port: number, token: string): string {
   const cfg = ${cfg};
   const PLUGIN_METHODS = ${JSON.stringify(PLUGIN_METHODS)};
   const STORE_READER_METHODS = ${JSON.stringify(STORE_READER_METHODS)};
+  const EXECUTOR_FEATURES = ${JSON.stringify(EXECUTOR_FEATURES)};
   const storeReaderRequest = ${storeReaderRequest.toString()};
   if (window.__plmcpBootstrap) { console.log("[plmcp] bootstrap already running"); return; }
   window.__plmcpBootstrap = true;
@@ -115,7 +117,7 @@ export function buildBootstrapSnippet(port: number, token: string): string {
   function connect() {
     if (stopped) return;
     const ws = new WebSocket("ws://127.0.0.1:" + cfg.port);
-    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", token: cfg.token, protocolVersion: cfg.protocolVersion, executor: cfg.executor, instanceId, features: ["expectApiVersion", "storeReads"] }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", token: cfg.token, protocolVersion: cfg.protocolVersion, executor: cfg.executor, instanceId, features: EXECUTOR_FEATURES }));
     ws.onmessage = (ev) => {
       let frame;
       try { frame = JSON.parse(ev.data); } catch { return; }

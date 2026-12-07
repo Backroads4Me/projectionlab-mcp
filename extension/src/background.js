@@ -2,7 +2,7 @@ import browser from "webextension-polyfill";
 import { executePageRequest } from "./page-main.js";
 import { appResultsRequest } from "../../src/appResultsPage.js";
 import { storeReaderRequest } from "../../src/storeReader.js";
-import { APP_METHODS, STORE_READER_METHODS, buildHelloFrame, buildSettingsFrame, connectionStatusForClose, doubledDelay, EARLY_ACCESS_URL_PATTERN, editRefusal, isForcedConnectChange, isStandbyClose, makeResponseFrame, NEW_TAB_LOAD_TIMEOUT_MS, reconnectBlockedForClose, retryDelayForClose, shouldAttemptReconnect, STANDBY_RETRY_MS, statusMessageForClose, tabPatternsFor, waitForTabLoad } from "./wire.js";
+import { APP_METHODS, STORE_READER_METHODS, buildHelloFrame, buildSettingsFrame, connectionStatusForClose, doubledDelay, EARLY_ACCESS_URL_PATTERN, editRefusal, isForcedConnectChange, isStandbyClose, makeResponseFrame, NEW_TAB_LOAD_TIMEOUT_MS, pickProjectionLabTab, reconnectBlockedForClose, retryDelayForClose, shouldAttemptReconnect, STANDBY_RETRY_MS, statusMessageForClose, tabPatternsFor, waitForTabLoad } from "./wire.js";
 
 const DEFAULT_PORT = 8788;
 const PROTOCOL_VERSION = 1;
@@ -176,7 +176,14 @@ async function openSocket(force, myGeneration) {
 async function findProjectionLabTab() {
   const earlyAccessGranted = await browser.permissions.contains({ origins: [EARLY_ACCESS_URL_PATTERN] });
   const tabs = await browser.tabs.query({ url: tabPatternsFor(earlyAccessGranted) });
-  if (tabs.length) return tabs[0];
+  let focusedWindowId;
+  try {
+    focusedWindowId = (await browser.windows?.getLastFocused?.())?.id;
+  } catch {
+    // Window lookup is best-effort; fall back to plain active-tab matching.
+  }
+  const preferred = pickProjectionLabTab(tabs, focusedWindowId);
+  if (preferred) return preferred;
   const { autoOpen } = await browser.storage.local.get({ autoOpen: true });
   if (!autoOpen) throw codedError("NO_TAB", "No ProjectionLab tab is open and auto-open is disabled.");
   let tab;

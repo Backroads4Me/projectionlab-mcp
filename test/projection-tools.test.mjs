@@ -335,3 +335,85 @@ test("get_chance_of_success reports progress, no run, and a gated account", asyn
   assert.equal(gated.gated, true);
   assert.equal(gated.chanceOfSuccessPercent, undefined);
 });
+
+const { registerSelectPlanTool } = await import("../dist/tools/selectPlan.js");
+const PLAN_B = { id: "plan_b", name: "Early Retirement" };
+
+function registerSelect(bridge) {
+  const tools = new Map();
+  const server = { registerTool: (name, def, fn) => tools.set(name, { def, fn }) };
+  registerSelectPlanTool(server, bridge);
+  return tools.get("projectionlab_select_plan");
+}
+
+test("projectionlab_select_plan resolves plans, delegates to bridge.selectPlan, and formats results safely", async () => {
+  let active = PLAN;
+  const selectCalls = [];
+  const exportOpts = [];
+  const plans = [PLAN, PLAN_B];
+  const bridge = {
+    exportData: async (opts) => {
+      exportOpts.push(opts);
+      return { schema: 1, documents: { plans } };
+    },
+    selectPlan: async (planId) => {
+      selectCalls.push(planId);
+      const prev = active;
+      const next = plans.find((p) => p.id === planId);
+      if (prev.id === next.id) {
+        return { switched: false, previousPlan: prev, activePlan: next, route: "/plan/overview" };
+      }
+      active = next;
+      return { switched: true, previousPlan: prev, activePlan: next, route: "/plan/overview" };
+    },
+  };
+  const { def, fn } = registerSelect(bridge);
+  assert.equal(def.annotations.readOnlyHint, false);
+  assert.equal(def.annotations.destructiveHint, false);
+  assert.equal(def.annotations.idempotentHint, true);
+
+  const switched = parse(await fn({ planIdentifier: "Early" }));
+  assert.equal(switched.switched, true);
+  assert.deepEqual(switched.previousPlan, PLAN);
+  assert.deepEqual(switched.activePlan, PLAN_B);
+  assert.equal(switched.screen, "/plan/overview");
+  assert.match(switched.summary, /^Switched the active plan in ProjectionLab from "Sample plan" \(plan_a\) to "Early Retirement" \(plan_b\)\.$/);
+  assert.deepEqual(exportOpts, [{ fresh: true }]);
+  assert.deepEqual(selectCalls, ["plan_b"]);
+
+  const already = parse(await fn({ planIdentifier: "plan_b" }));
+  assert.equal(already.switched, false);
+  assert.match(already.summary, /^Plan "Early Retirement" \(plan_b\) is already active in ProjectionLab\.$/);
+  assert.deepEqual(selectCalls, ["plan_b", "plan_b"]);
+
+  const missing = parse(await fn({ planIdentifier: "NoSuchPlan" }));
+  assert.equal(missing.error, "INVALID_INPUT");
+
+  const noId = parse(
+    await registerSelect({
+      exportData: async () => ({ schema: 1, documents: { plans: [PLAN, { name: "No Id" }] } }),
+      selectPlan: async () => ({ switched: true, previousPlan: PLAN, activePlan: PLAN_B, route: "/plan/overview" }),
+    }).fn({ planIdentifier: "No Id" }),
+  );
+  assert.equal(noId.error, "INVALID_INPUT");
+
+  const emptyPrev = parse(
+    await registerSelect({
+      exportData: async () => ({ schema: 1, documents: { plans } }),
+      selectPlan: async () => ({
+        switched: true,
+        previousPlan: { id: "", name: "" },
+        activePlan: PLAN_B,
+        route: "/tax-analytics",
+      }),
+    }).fn({ planIdentifier: "Early" }),
+  );
+  assert.equal(emptyPrev.summary, 'Switched the active plan in ProjectionLab from the previous plan to "Early Retirement" (plan_b).');
+
+  const outdated = parse(
+    await registerSelect({ exportData: async () => ({ schema: 1, documents: { plans } }) }).fn({
+      planIdentifier: "Early",
+    }),
+  );
+  assert.equal(outdated.error, "EXECUTOR_OUTDATED");
+});

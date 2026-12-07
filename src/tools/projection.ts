@@ -39,8 +39,8 @@ function requireActivePlan(active: PlanRef, planId: string | undefined): void {
     "PLAN_NOT_ACTIVE",
     `Plan ${planId} is not the active plan. ProjectionLab computes results only for the plan open in the app, ` +
       `which is "${active.name}" (${active.id}).`,
-    "Read the active plan's results, or ask the user to open the other plan in ProjectionLab (the plan switcher " +
-      "in the sidebar) and try again.",
+    "Ask the user whether to switch to that plan with projectionlab_select_plan (note: switching plans resets any unsaved " +
+      "in-session Chance of Success results for the previous plan), or ask them to open it in ProjectionLab's sidebar and try again.",
   );
 }
 

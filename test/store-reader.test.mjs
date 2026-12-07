@@ -11,9 +11,14 @@ const { storeReaderRequest } = await import("../dist/storeReader.js");
 const KEY = "test-api-key-12345";
 
 function makeStores({ overrides = {} } = {}) {
-  const planObj = {
+  let planObj = {
     id: "plan_a",
     name: "Sample plan",
+    variables: { showFutureDollars: false },
+  };
+  const planB = {
+    id: "plan_b",
+    name: "Early Retirement",
     variables: { showFutureDollars: false },
   };
   const simRun = {
@@ -44,6 +49,17 @@ function makeStores({ overrides = {} } = {}) {
   const planStore = {
     get plan() {
       return planObj;
+    },
+    selectPlan(id) {
+      if (id === "plan_a") {
+        planObj = { id: "plan_a", name: "Sample plan", variables: { showFutureDollars: false } };
+        return true;
+      }
+      if (id === "plan_b") {
+        planObj = planB;
+        return true;
+      }
+      return false;
     },
     get simulationRunRevision() {
       return 7;
@@ -350,6 +366,59 @@ test("startMonteCarlo refuses a disabled or hidden Run button without pressing i
   install({ route: "/chance-of-success" });
   assert.equal((await call()).error.code, "RUN_UNAVAILABLE");
   assert.equal(clicks, 0);
+});
+
+test("openScreen supports expanded read-only workspace screens", async () => {
+  const call = (screen) => storeReaderRequest({ method: "openScreen", params: [{ key: KEY, screen }] });
+  for (const [screen, expectedRoute] of [
+    ["home", "/home"],
+    ["netWorth", "/net-worth"],
+    ["cashFlow", "/cash-flow"],
+    ["taxAnalytics", "/tax-analytics"],
+    ["reports", "/reports"],
+    ["estate", "/estate"],
+    ["plans", "/plans"],
+  ]) {
+    assert.deepEqual((await call(screen)).result, { moved: true, route: expectedRoute });
+    assert.deepEqual((await call(screen)).result, { moved: false, route: expectedRoute });
+  }
+  // Net Worth History is a sub-screen of Net Worth, not the Net Worth workspace itself.
+  install({ route: "/net-worth/history" });
+  assert.deepEqual((await call("netWorth")).result, { moved: true, route: "/net-worth" });
+});
+
+test("selectPlan switches active plan via plan store and guards against dialogs and Compare/What If", async () => {
+  const call = (planId) => storeReaderRequest({ method: "selectPlan", params: [{ key: KEY, planId }] });
+  install({ route: "/tax-analytics" });
+
+  assert.deepEqual((await call("plan_a")).result, {
+    switched: false,
+    previousPlan: { id: "plan_a", name: "Sample plan" },
+    activePlan: { id: "plan_a", name: "Sample plan" },
+    route: "/tax-analytics",
+  });
+  assert.deepEqual((await call("plan_b")).result, {
+    switched: true,
+    previousPlan: { id: "plan_a", name: "Sample plan" },
+    activePlan: { id: "plan_b", name: "Early Retirement" },
+    route: "/tax-analytics",
+  });
+  assert.equal(page.router.currentRoute.value.path, "/tax-analytics");
+
+  assert.equal((await call("missing_plan")).error.code, "APP_RESULTS_UNAVAILABLE");
+  assert.equal((await call("")).error.code, "UNKNOWN");
+
+  install({ dialog: true });
+  assert.equal((await call("plan_b")).error.code, "APP_BUSY");
+
+  install({ overrides: { compare: { isComparing: true, isWhatIf: false, compare: { active: true } } } });
+  assert.equal((await call("plan_b")).error.code, "APP_BUSY");
+
+  install({ overrides: { compare: { isComparing: false, isWhatIf: true, compare: { active: true } } } });
+  assert.equal((await call("plan_b")).error.code, "APP_BUSY");
+
+  install({ overrides: { plan: { plan: { id: "plan_a", name: "Sample plan" } } } });
+  assert.equal((await call("plan_b")).error.code, "APP_RESULTS_UNAVAILABLE");
 });
 
 test("openScreen and readStores answer UNKNOWN for requests outside their contract", async () => {

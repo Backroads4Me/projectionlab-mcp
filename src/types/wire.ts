@@ -61,6 +61,7 @@ export type WireMethod =
   | "waitForApi" // params: [timeoutMs?]
   | "apiVersion" // params: []
   | "readStores" // params: [{ key, select }]
+  | "selectPlan" // params: [{ key, planId }]
   | AppMethod;
 
 export type StorePathSegment = string | number;
@@ -83,6 +84,13 @@ export interface ReadStoresResult {
   dialogOpen: boolean;
   allFeatures: boolean | null;
   values: Record<string, StoreReadEntry>;
+}
+
+export interface SelectPlanResult {
+  switched: boolean;
+  previousPlan: { id: string; name: string };
+  activePlan: { id: string; name: string };
+  route: string | null;
 }
 
 /**
@@ -126,6 +134,7 @@ export const READ_METHODS: readonly WireMethod[] = [
   "waitForApi",
   "apiVersion",
   "readStores",
+  "selectPlan",
   ...APP_METHODS,
 ];
 
@@ -158,6 +167,7 @@ export interface HelloFrame {
    * - "expectApiVersion": the executor honors RequestFrame.expectApiVersion.
    * - "appResults": the executor serves the AppMethod reads.
    * - "storeReads": the executor serves readStores, openScreen, and startMonteCarlo.
+   * - "selectPlan": the executor serves selectPlan in the page.
    */
   features?: string[];
   /**

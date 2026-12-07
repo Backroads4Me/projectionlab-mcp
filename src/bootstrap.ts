@@ -2,13 +2,13 @@ import { storeReaderRequest } from "./storeReader.js";
 import { APP_METHODS, PROTOCOL_VERSION, type WireMethod } from "./types/wire.js";
 import { VERSION } from "./version.js";
 
-const STORE_READER_METHODS = ["readStores", "openScreen", "startMonteCarlo"] as const;
+const STORE_READER_METHODS = ["readStores", "openScreen", "startMonteCarlo", "selectPlan"] as const;
 
 /** The Plugin API calls the snippet will run; the meta-operations
  * `describeApi`, `waitForApi`, and `apiVersion` are handled by the snippet itself. */
 const PLUGIN_METHODS: readonly Exclude<
   WireMethod,
-  "describeApi" | "waitForApi" | "apiVersion" | "readStores" | (typeof APP_METHODS)[number]
+  "describeApi" | "waitForApi" | "apiVersion" | "readStores" | "selectPlan" | (typeof APP_METHODS)[number]
 >[] = [
   "exportData",
   "getAccounts",
@@ -115,7 +115,7 @@ export function buildBootstrapSnippet(port: number, token: string): string {
   function connect() {
     if (stopped) return;
     const ws = new WebSocket("ws://127.0.0.1:" + cfg.port);
-    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", token: cfg.token, protocolVersion: cfg.protocolVersion, executor: cfg.executor, instanceId, features: ["expectApiVersion", "storeReads"] }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", token: cfg.token, protocolVersion: cfg.protocolVersion, executor: cfg.executor, instanceId, features: ["expectApiVersion", "storeReads", "selectPlan"] }));
     ws.onmessage = (ev) => {
       let frame;
       try { frame = JSON.parse(ev.data); } catch { return; }

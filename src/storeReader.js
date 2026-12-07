@@ -79,6 +79,18 @@ export async function storeReaderRequest(request) {
 
   const isPlanScreen = (path) => path === "/plan" || (path.startsWith("/plan/") && !path.startsWith("/plan/settings"));
   const isChanceOfSuccessScreen = (path) => path === "/chance-of-success" || path.startsWith("/chance-of-success/");
+  const isNetWorthScreen = (path) => path === "/net-worth" || (path.startsWith("/net-worth/") && !path.startsWith("/net-worth/history"));
+  const SCREEN_ROUTES = {
+    plan: "/plan/overview",
+    chanceOfSuccess: "/chance-of-success",
+    home: "/home",
+    netWorth: "/net-worth",
+    cashFlow: "/cash-flow",
+    taxAnalytics: "/tax-analytics",
+    reports: "/reports",
+    estate: "/estate",
+    plans: "/plans",
+  };
   const dialogOpen = () => Boolean(globalThis.document?.querySelector(".v-overlay--active.v-dialog"));
 
   function accountAllFeatures(stores) {
@@ -291,17 +303,65 @@ export async function storeReaderRequest(request) {
     return { route, dialogOpen: dialog, allFeatures, values };
   }
 
+  function isScreenOpen(screen, path) {
+    if (screen === "plan") return isPlanScreen(path);
+    if (screen === "chanceOfSuccess") return isChanceOfSuccessScreen(path);
+    if (screen === "netWorth") return isNetWorthScreen(path);
+    const target = SCREEN_ROUTES[screen];
+    return path === target || path.startsWith(`${target}/`);
+  }
+
   async function openScreen(router, screen) {
     const path = requireRoutePath(router);
-    const target = screen === "chanceOfSuccess" ? "/chance-of-success" : screen === "plan" ? "/plan/overview" : null;
+    const target = Object.prototype.hasOwnProperty.call(SCREEN_ROUTES, screen) ? SCREEN_ROUTES[screen] : null;
     if (!target) throw fail("UNKNOWN", `Not a screen this tool opens: ${screen}`);
-    const already = screen === "chanceOfSuccess" ? isChanceOfSuccessScreen(path) : isPlanScreen(path);
-    if (already) return { moved: false, route: path };
+    if (isScreenOpen(screen, path)) return { moved: false, route: path };
     if (dialogOpen()) {
       throw fail("APP_BUSY", "A dialog is open in ProjectionLab. Ask the user to finish or close it, then try again.");
     }
     await router.push(target);
     return { moved: true, route: requireRoutePath(router) };
+  }
+
+  function selectPlan(stores, router, planId) {
+    if (typeof planId !== "string" || planId.length === 0) {
+      throw fail("UNKNOWN", "selectPlan requires a non-empty planId.");
+    }
+    if (dialogOpen()) {
+      throw fail("APP_BUSY", "A dialog is open in ProjectionLab. Ask the user to finish or close it, then try again.");
+    }
+    const compareStore = stores.get("compare");
+    const comparing = compareStore?.isComparing === true || compareStore?.compare?.active === true;
+    const whatIf = compareStore?.isWhatIf === true;
+    if (comparing || whatIf) {
+      throw fail(
+        "APP_BUSY",
+        whatIf
+          ? "ProjectionLab is in What If mode. Ask the user to keep or revert the What If before switching plans."
+          : "ProjectionLab is in Compare mode. Ask the user to leave Compare mode before switching plans.",
+      );
+    }
+    const planStore = stores.get("plan");
+    if (!planStore) throw unavailable("no plan store");
+    const currentObj = planStore.plan;
+    const previousPlan = isObject(currentObj) && typeof currentObj.id === "string"
+      ? { id: currentObj.id, name: typeof currentObj.name === "string" ? currentObj.name : "" }
+      : { id: "", name: "" };
+    const route = routeString(router);
+    if (previousPlan.id === planId) {
+      return { switched: false, previousPlan, activePlan: previousPlan, route };
+    }
+    if (typeof planStore.selectPlan !== "function") throw unavailable("planStore.selectPlan is unavailable");
+    const ok = planStore.selectPlan(planId);
+    const nextObj = planStore.plan;
+    if (ok === false || !isObject(nextObj) || nextObj.id !== planId) {
+      throw unavailable(`could not select plan ${planId}`);
+    }
+    const activePlan = {
+      id: nextObj.id,
+      name: typeof nextObj.name === "string" ? nextObj.name : "",
+    };
+    return { switched: true, previousPlan, activePlan, route };
   }
 
   function startMonteCarlo(stores, router) {
@@ -339,6 +399,7 @@ export async function storeReaderRequest(request) {
     if (request.method === "readStores") result = readStores(stores, router, options.select, apiKey);
     else if (request.method === "openScreen") result = await openScreen(router, options.screen);
     else if (request.method === "startMonteCarlo") result = startMonteCarlo(stores, router);
+    else if (request.method === "selectPlan") result = selectPlan(stores, router, options.planId);
     else throw new Error(`Not a wire protocol method: ${request.method}`);
     return { ok: true, result };
   } catch (error) {

@@ -174,8 +174,27 @@ test("bootstrap snippet reads stores, opens a screen, and presses Run with the p
   await new Promise((r) => setTimeout(r, 100));
 
   // Made-up stores in the shapes ProjectionLab 5 uses.
+  const plans = [
+    { id: "plan_a", name: "Sample plan" },
+    { id: "plan_b", name: "Early Retirement" },
+  ];
+  let activePlan = plans[0];
   const stores = new Map([
-    ["plan", { plan: { id: "plan_a", name: "Sample plan" }, simulationRunRevision: 2 }],
+    [
+      "plan",
+      {
+        get plan() {
+          return activePlan;
+        },
+        selectPlan(id) {
+          const found = plans.find((p) => p.id === id);
+          if (!found) return false;
+          activePlan = found;
+          return true;
+        },
+        simulationRunRevision: 2,
+      },
+    ],
     ["account", { hasAllFeatures: true }],
     ["compare", { isComparing: false, isWhatIf: false }],
     ["monte-carlo", { montecarlo: { runRevision: 5, trialResults: [{}, {}] } }],
@@ -221,6 +240,7 @@ test("bootstrap snippet reads stores, opens a screen, and presses Run with the p
       await new Promise((r) => setTimeout(r, 100));
     }
     assert.equal(bridge.supportsStoreReads(), true);
+    assert.equal(bridge.supportsSelectPlan(), true);
 
     const read = await bridge.readStores([
       { id: "planId", store: "plan", path: ["plan", "id"] },
@@ -242,6 +262,19 @@ test("bootstrap snippet reads stores, opens a screen, and presses Run with the p
     assert.equal(run.pressed, "Run");
     assert.equal(run.runRevisionBefore, 5);
     assert.deepEqual(run.plan, { id: "plan_a", name: "Sample plan" });
+
+    assert.deepEqual(await bridge.selectPlan("plan_b"), {
+      switched: true,
+      previousPlan: { id: "plan_a", name: "Sample plan" },
+      activePlan: { id: "plan_b", name: "Early Retirement" },
+      route: "/chance-of-success",
+    });
+    assert.deepEqual(await bridge.selectPlan("plan_b"), {
+      switched: false,
+      previousPlan: { id: "plan_b", name: "Early Retirement" },
+      activePlan: { id: "plan_b", name: "Early Retirement" },
+      route: "/chance-of-success",
+    });
   } finally {
     sandbox.WebSocket = class {
       send() {}
@@ -462,7 +495,7 @@ test("the snippet lists expectApiVersion and refuses a write on another API vers
   vm.runInContext(buildBootstrapSnippet(port, "test-token"), sandbox);
   try {
     await done;
-    assert.deepEqual(hello.features, ["expectApiVersion", "storeReads"]);
+    assert.deepEqual(hello.features, ["expectApiVersion", "storeReads", "selectPlan"]);
     assert.equal(responses.get("1").ok, false);
     assert.equal(responses.get("1").error.code, "CONTRACT_CHANGED");
     assert.equal(responses.get("2").ok, true);

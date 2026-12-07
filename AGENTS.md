@@ -47,8 +47,8 @@ checks on Node 20 for every pull request and push to `main`.
 - `src/extensionBridge.ts`: WebSocket relay to the browser executor.
 - `src/bootstrap.ts`: generates the Tier-0 console snippet.
 - `src/storeReader.js`: the self-contained page function behind `readStores`,
-  `openScreen`, and `startMonteCarlo`, shared by the extension and the
-  snippet. Plain JavaScript (`allowJs`) so the extension's background script
+  `openScreen`, `startMonteCarlo`, and `selectPlan`, shared by the extension and
+  the snippet. Plain JavaScript (`allowJs`) so the extension's background script
   and its node tests import it directly; keep it self-contained, since both
   executors copy only the function. Enforces a bundled store and root
   allowlist, drops secret-named keys, scrubs `PL_API_KEY`, and enforces the

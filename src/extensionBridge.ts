@@ -33,6 +33,7 @@ import {
   type ReadStoresResult,
   type RequestFrame,
   type ResponseFrame,
+  type SelectPlanResult,
   type StoreSelection,
   type WireErrorCode,
   type WireMethod,
@@ -158,6 +159,8 @@ export class ExtensionBridge implements Bridge {
   private connAppResults = false;
   /** Whether the connected executor serves readStores and the two actions. */
   private connStoreReads = false;
+  /** Whether the connected executor serves selectPlan in the page. */
+  private connSelectPlan = false;
   private connEditAccess: EditAccess = "unsupported";
   private readonly pending = new Map<string, Pending>();
   /** Random per instance, so request ids never repeat across server
@@ -373,6 +376,7 @@ export class ExtensionBridge implements Bridge {
         Array.isArray(hello.features) && hello.features.includes("expectApiVersion");
       const appResults = Array.isArray(hello.features) && hello.features.includes("appResults");
       const storeReads = Array.isArray(hello.features) && hello.features.includes("storeReads");
+      const selectPlan = Array.isArray(hello.features) && hello.features.includes("selectPlan");
       const editAccess: EditAccess =
         typeof hello.allowEdits === "boolean"
           ? hello.allowEdits
@@ -387,6 +391,7 @@ export class ExtensionBridge implements Bridge {
         guardsApiVersion,
         appResults,
         storeReads,
+        selectPlan,
         editAccess,
       );
     });
@@ -408,16 +413,17 @@ export class ExtensionBridge implements Bridge {
     guardsApiVersion: boolean,
     appResults: boolean,
     storeReads: boolean,
+    selectPlan: boolean,
     editAccess: EditAccess,
   ): void {
     const incumbent = this.conn;
     if (!incumbent || incumbent.readyState !== WebSocket.OPEN) {
       if (incumbent) this.dropConnection("dropping a dead executor connection");
-      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, storeReads, editAccess);
+      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, storeReads, selectPlan, editAccess);
       return;
     }
     if (takeover || (instanceId !== "" && instanceId === this.connInstanceId)) {
-      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, storeReads, editAccess);
+      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, storeReads, selectPlan, editAccess);
       return;
     }
     log.info(
@@ -436,6 +442,7 @@ export class ExtensionBridge implements Bridge {
     guardsApiVersion: boolean,
     appResults: boolean,
     storeReads: boolean,
+    selectPlan: boolean,
     editAccess: EditAccess,
   ): void {
     if (this.conn && this.conn !== ws) {
@@ -456,6 +463,7 @@ export class ExtensionBridge implements Bridge {
     this.connGuardsApiVersion = guardsApiVersion;
     this.connAppResults = appResults;
     this.connStoreReads = storeReads;
+    this.connSelectPlan = selectPlan;
     this.connEditAccess = editAccess;
     log.info("extension", `Executor connected: ${executor} (plan edits ${editAccess})`);
     ws.send(
@@ -1049,6 +1057,27 @@ export class ExtensionBridge implements Bridge {
 
   supportsStoreReads(): boolean {
     return this.connStoreReads;
+  }
+
+  supportsSelectPlan(): boolean {
+    return this.connSelectPlan;
+  }
+
+  async selectPlan(planId: string): Promise<SelectPlanResult> {
+    return this.serialize(async () => {
+      await this.executorSocket();
+      if (!this.connSelectPlan) {
+        throw new ProjectionLabError(
+          "EXECUTOR_OUTDATED",
+          `The connected browser executor (${this.connExecutor || "unknown"}) cannot switch plans`,
+          "Ask the user to update the MCP Bridge for ProjectionLab extension (their browser's extensions page, or the store it came from), " +
+            "or paste a fresh snippet from projectionlab_get_bootstrap. Everything else keeps working meanwhile.",
+        );
+      }
+      const raw = await this.request("selectPlan", [{ key: this.requireApiKey(), planId }]);
+      this.invalidateCache();
+      return redactSecrets(raw, { byName: true }) as SelectPlanResult;
+    });
   }
 
   async appRequest(method: AppMethod, options: Record<string, unknown> = {}): Promise<unknown> {

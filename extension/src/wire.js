@@ -95,7 +95,7 @@ export function isForcedConnectChange(changes, { authed = false } = {}) {
 }
 
 /** The optional behaviors this executor supports (src/types/wire.ts HelloFrame.features). */
-export const EXECUTOR_FEATURES = ["expectApiVersion", "appResults", "storeReads"];
+export const EXECUTOR_FEATURES = ["expectApiVersion", "appResults", "storeReads", "selectPlan"];
 
 /**
  * The hello frame. instanceId and takeover are omitted when absent or not
@@ -118,7 +118,7 @@ export function buildSettingsFrame(allowEdits) {
 /**
  * Store-reader and action methods served by src/storeReader.js.
  */
-export const STORE_READER_METHODS = Object.freeze(["readStores", "openScreen", "startMonteCarlo"]);
+export const STORE_READER_METHODS = Object.freeze(["readStores", "openScreen", "startMonteCarlo", "selectPlan"]);
 
 /**
  * Legacy results methods (src/types/wire.ts AppMethod); appState,
@@ -132,7 +132,7 @@ export const APP_METHODS = Object.freeze(["appState", "openScreen", "getProjecti
  * method counts as a write, so a method added to the protocol is refused
  * while the switch is off until it is listed here.
  */
-export const READ_METHODS = Object.freeze(["exportData", "getAccounts", "validateApiKey", "describeApi", "waitForApi", "apiVersion", "readStores", ...APP_METHODS]);
+export const READ_METHODS = Object.freeze(["exportData", "getAccounts", "validateApiKey", "describeApi", "waitForApi", "apiVersion", "readStores", "selectPlan", ...APP_METHODS]);
 
 export function isWriteMethod(method) {
   return !READ_METHODS.includes(method);
@@ -199,6 +199,12 @@ export const EARLY_ACCESS_URL_PATTERN = "https://ea.projectionlab.com/*";
  * plus Early Access once the user has allowed it. */
 export function tabPatternsFor(earlyAccessGranted) {
   return earlyAccessGranted ? [APP_URL_PATTERN, EARLY_ACCESS_URL_PATTERN] : [APP_URL_PATTERN];
+}
+
+/** Prefer an active ProjectionLab tab when more than one is open. */
+export function pickProjectionLabTab(tabs) {
+  if (!Array.isArray(tabs) || tabs.length === 0) return undefined;
+  return tabs.find((tab) => tab?.active) ?? tabs[0];
 }
 
 /** How long a tab the extension opens may take to finish loading. */

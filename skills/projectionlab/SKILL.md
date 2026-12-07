@@ -328,8 +328,13 @@ Flow, Tax Analytics, Reports, the Optimizer) are not readable here.
 ### Reading ProjectionLab's results
 
 ProjectionLab computes every projection and Chance of Success figure; the
-server never calculates one. Three tools work in the user's ProjectionLab
-tab. None needs "Enable agent plan edits", because none changes the plan.
+server never calculates one. Four tools work in the user's ProjectionLab
+tab. None needs "Enable agent plan edits", because none changes plan data.
+
+- `projectionlab_select_plan` switches which plan is active in ProjectionLab
+  (by plan ID, name, or unique substring) without changing plan or settings
+  backups; switching plans resets any unsaved in-session Chance of Success
+  results for the previous plan.
 
 - `projectionlab_get_projection` reads the open plan's projection: its
   outcome, net worth at retirement and at the end of the plan, a yearly table
@@ -355,7 +360,10 @@ tab. None needs "Enable agent plan edits", because none changes the plan.
 Using them:
 
 - Only the plan open in ProjectionLab has results. A `planId` for another
-  plan is refused with `PLAN_NOT_ACTIVE`; the user switches plans in the app.
+  plan is refused with `PLAN_NOT_ACTIVE`. Call `projectionlab_select_plan`
+  (by plan ID or name) to switch the active plan in the tab—no "Enable agent
+  plan edits" or `confirm` step needed—noting that switching plans resets any
+  unsaved in-session Chance of Success results for the previous plan.
 - Figures are in the units the user's charts show: `dollars` is `today` or
   `future`.
 - After a confirmed write, pass its `projection` to

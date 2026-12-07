@@ -530,6 +530,55 @@ test("an unknown api.version refuses writes", async () => {
   await exec.done;
 });
 
+test("selectPlan requires the selectPlan feature and invalidates the export cache", async () => {
+  const withoutFeature = connectExecutor({
+    hello: { features: ["expectApiVersion", "appResults", "storeReads"], allowEdits: false },
+    handler: healthyHandler,
+  });
+  await withoutFeature.ready;
+  assert.equal(bridge.supportsSelectPlan(), false);
+  await assert.rejects(bridge.selectPlan("plan_b"), (err) => {
+    assert.equal(err.code, "EXECUTOR_OUTDATED");
+    return true;
+  });
+  withoutFeature.ws.close();
+  await withoutFeature.done;
+
+  let exportsCount = 0;
+  const withFeature = connectExecutor({
+    hello: { features: ["expectApiVersion", "storeReads", "selectPlan"], allowEdits: false },
+    handler: (frame) => {
+      if (frame.method === "exportData") {
+        exportsCount += 1;
+        return { ok: true, result: v5Export() };
+      }
+      if (frame.method === "selectPlan") {
+        assert.deepEqual(frame.params, [{ key: "test-api-key", planId: "plan_b" }]);
+        return {
+          ok: true,
+          result: {
+            switched: true,
+            previousPlan: { id: "plan_a", name: "Main Plan" },
+            activePlan: { id: "plan_b", name: "Plan B" },
+            route: "/plan/overview",
+          },
+        };
+      }
+      return healthyHandler(frame);
+    },
+  });
+  await withFeature.ready;
+  assert.equal(bridge.supportsSelectPlan(), true);
+  await bridge.exportData();
+  const switched = await bridge.selectPlan("plan_b");
+  assert.equal(switched.switched, true);
+  assert.equal(switched.activePlan.id, "plan_b");
+  await bridge.exportData();
+  assert.equal(exportsCount, 2);
+  withFeature.ws.close();
+  await withFeature.done;
+});
+
 test("close() shuts down cleanly and further calls fail fast", async () => {
   await bridge.close();
   await assert.rejects(bridge.describePluginApi(), (err) => {

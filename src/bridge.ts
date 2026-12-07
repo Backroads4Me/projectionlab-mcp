@@ -96,8 +96,6 @@ export interface Bridge {
   supportsStoreReads?(): boolean;
   /** Switches the active plan open in ProjectionLab (`selectPlan`), with the API key added. */
   selectPlan?(planId: string): Promise<SelectPlanResult>;
-  /** Whether the connected executor lists the `selectPlan` feature. */
-  supportsSelectPlan?(): boolean;
   /** Compare and What If in the page, or null when they cannot be read. */
   appBusy?(): Promise<AppBusy | null>;
   invalidateCache(): void;

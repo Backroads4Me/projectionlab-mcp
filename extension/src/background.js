@@ -176,7 +176,13 @@ async function openSocket(force, myGeneration) {
 async function findProjectionLabTab() {
   const earlyAccessGranted = await browser.permissions.contains({ origins: [EARLY_ACCESS_URL_PATTERN] });
   const tabs = await browser.tabs.query({ url: tabPatternsFor(earlyAccessGranted) });
-  const preferred = pickProjectionLabTab(tabs);
+  let focusedWindowId;
+  try {
+    focusedWindowId = (await browser.windows?.getLastFocused?.())?.id;
+  } catch {
+    // Window lookup is best-effort; fall back to plain active-tab matching.
+  }
+  const preferred = pickProjectionLabTab(tabs, focusedWindowId);
   if (preferred) return preferred;
   const { autoOpen } = await browser.storage.local.get({ autoOpen: true });
   if (!autoOpen) throw codedError("NO_TAB", "No ProjectionLab tab is open and auto-open is disabled.");

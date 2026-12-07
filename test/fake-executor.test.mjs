@@ -544,7 +544,14 @@ test("selectPlan requires the selectPlan feature and invalidates the export cach
   withoutFeature.ws.close();
   await withoutFeature.done;
 
+  await assert.rejects(bridge.selectPlan(""), (err) => {
+    assert.equal(err.code, "INVALID_INPUT");
+    return true;
+  });
+
   let exportsCount = 0;
+  let malformed = false;
+  const selectFrames = [];
   const withFeature = connectExecutor({
     hello: { features: ["expectApiVersion", "storeReads", "selectPlan"], allowEdits: false },
     handler: (frame) => {
@@ -553,7 +560,8 @@ test("selectPlan requires the selectPlan feature and invalidates the export cach
         return { ok: true, result: v5Export() };
       }
       if (frame.method === "selectPlan") {
-        assert.deepEqual(frame.params, [{ key: "test-api-key", planId: "plan_b" }]);
+        selectFrames.push(frame);
+        if (malformed) return { ok: true, result: { switched: true } };
         return {
           ok: true,
           result: {
@@ -569,14 +577,27 @@ test("selectPlan requires the selectPlan feature and invalidates the export cach
   });
   await withFeature.ready;
   assert.equal(bridge.supportsSelectPlan(), true);
+  bridge.invalidateCache();
   await bridge.exportData();
   const switched = await bridge.selectPlan("plan_b");
+  assert.deepEqual(selectFrames[0].params, [{ key: "test-api-key", planId: "plan_b" }]);
   assert.equal(switched.switched, true);
   assert.equal(switched.activePlan.id, "plan_b");
   await bridge.exportData();
   assert.equal(exportsCount, 2);
+
+  // A malformed executor response invalidates the cache and reports APP_RESULTS_UNAVAILABLE.
+  malformed = true;
+  await assert.rejects(bridge.selectPlan("plan_b"), (err) => {
+    assert.equal(err.code, "APP_RESULTS_UNAVAILABLE");
+    return true;
+  });
+  await bridge.exportData();
+  assert.equal(exportsCount, 3);
+
   withFeature.ws.close();
   await withFeature.done;
+  assert.equal(bridge.supportsSelectPlan(), false);
 });
 
 test("close() shuts down cleanly and further calls fail fast", async () => {

@@ -346,12 +346,16 @@ function registerSelect(bridge) {
   return tools.get("projectionlab_select_plan");
 }
 
-test("projectionlab_select_plan resolves plans, delegates to bridge.selectPlan, and requires no edits switch", async () => {
+test("projectionlab_select_plan resolves plans, delegates to bridge.selectPlan, and formats results safely", async () => {
   let active = PLAN;
   const selectCalls = [];
+  const exportOpts = [];
   const plans = [PLAN, PLAN_B];
   const bridge = {
-    exportData: async () => ({ schema: 1, documents: { plans } }),
+    exportData: async (opts) => {
+      exportOpts.push(opts);
+      return { schema: 1, documents: { plans } };
+    },
     selectPlan: async (planId) => {
       selectCalls.push(planId);
       const prev = active;
@@ -372,14 +376,39 @@ test("projectionlab_select_plan resolves plans, delegates to bridge.selectPlan, 
   assert.equal(switched.switched, true);
   assert.deepEqual(switched.previousPlan, PLAN);
   assert.deepEqual(switched.activePlan, PLAN_B);
+  assert.equal(switched.screen, "/plan/overview");
+  assert.match(switched.summary, /^Switched the active plan in ProjectionLab from "Sample plan" \(plan_a\) to "Early Retirement" \(plan_b\)\.$/);
+  assert.deepEqual(exportOpts, [{ fresh: true }]);
   assert.deepEqual(selectCalls, ["plan_b"]);
 
   const already = parse(await fn({ planIdentifier: "plan_b" }));
   assert.equal(already.switched, false);
+  assert.match(already.summary, /^Plan "Early Retirement" \(plan_b\) is already active in ProjectionLab\.$/);
   assert.deepEqual(selectCalls, ["plan_b", "plan_b"]);
 
   const missing = parse(await fn({ planIdentifier: "NoSuchPlan" }));
   assert.equal(missing.error, "INVALID_INPUT");
+
+  const noId = parse(
+    await registerSelect({
+      exportData: async () => ({ schema: 1, documents: { plans: [PLAN, { name: "No Id" }] } }),
+      selectPlan: async () => ({ switched: true, previousPlan: PLAN, activePlan: PLAN_B, route: "/plan/overview" }),
+    }).fn({ planIdentifier: "No Id" }),
+  );
+  assert.equal(noId.error, "INVALID_INPUT");
+
+  const emptyPrev = parse(
+    await registerSelect({
+      exportData: async () => ({ schema: 1, documents: { plans } }),
+      selectPlan: async () => ({
+        switched: true,
+        previousPlan: { id: "", name: "" },
+        activePlan: PLAN_B,
+        route: "/tax-analytics",
+      }),
+    }).fn({ planIdentifier: "Early" }),
+  );
+  assert.equal(emptyPrev.summary, 'Switched the active plan in ProjectionLab from the previous plan to "Early Retirement" (plan_b).');
 
   const outdated = parse(
     await registerSelect({ exportData: async () => ({ schema: 1, documents: { plans } }) }).fn({

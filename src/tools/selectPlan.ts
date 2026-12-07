@@ -6,6 +6,16 @@ import { toJson } from "../json.js";
 import { planNotFoundError, requirePlans, resolvePlan } from "../plans.js";
 import { redactSecrets } from "../redact.js";
 
+import type { PlanRef } from "../types/wire.js";
+
+function planLabel(plan: PlanRef): string {
+  const name = plan.name.trim();
+  if (name && plan.id) return `"${name}" (${plan.id})`;
+  if (plan.id) return plan.id;
+  if (name) return `"${name}"`;
+  return "the previous plan";
+}
+
 /**
  * Registers `projectionlab_select_plan`, which switches the active plan open
  * in the user's ProjectionLab tab via the in-page `selectPlan` action.
@@ -17,10 +27,11 @@ export function registerSelectPlanTool(server: McpServer, bridge: Bridge) {
       title: "Select Active Plan",
       description:
         "Switches the active plan open in ProjectionLab (by plan ID, name, or unique substring). " +
-        "Acts in the tab with plan edits off and no confirm step, changes no plan input or settings backup, " +
+        "Acts in the tab with plan edits off and no confirm step, changes no plan inputs or settings, " +
         "and leaves ProjectionLab on its current screen. Refused with APP_BUSY while a dialog, Compare, or " +
-        "What If is open. Switching plans resets any unsaved in-session Chance of Success results for the " +
-        "previous plan.",
+        "What If is open, and with RUN_IN_PROGRESS while a Chance of Success run is active. Switching plans " +
+        "resets any unsaved in-session Chance of Success results for the previous plan, so switch plans only " +
+        "when the user asks.",
       inputSchema: {
         planIdentifier: z.string().trim().min(1).describe("Plan ID or name (exact or unique substring)"),
       },
@@ -55,15 +66,16 @@ export function registerSelectPlanTool(server: McpServer, bridge: Bridge) {
         }
 
         const result = await bridge.selectPlan(targetId);
+        const summary = result.switched
+          ? `Switched the active plan in ProjectionLab from ${planLabel(result.previousPlan)} to ${planLabel(result.activePlan)}.`
+          : `Plan ${planLabel(result.activePlan)} is already active in ProjectionLab.`;
         const payload = {
           source: "ProjectionLab",
           switched: result.switched,
           previousPlan: result.previousPlan,
           activePlan: result.activePlan,
           screen: result.route,
-          summary: result.switched
-            ? `Switched the active plan in ProjectionLab from "${result.previousPlan.name}" (${result.previousPlan.id}) to "${result.activePlan.name}" (${result.activePlan.id}).`
-            : `Plan "${result.activePlan.name}" (${result.activePlan.id}) is already active in ProjectionLab.`,
+          summary,
         };
         return {
           content: [

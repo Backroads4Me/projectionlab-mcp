@@ -169,7 +169,7 @@ test("bootstrap snippet answers the app results reads with the page code", async
   }
 });
 
-test("bootstrap snippet reads stores, opens a screen, and presses Run with the page code", async () => {
+test("bootstrap snippet reads stores, opens a screen, presses Run, and switches plans with the page code", async () => {
   const bridge = new ExtensionBridge();
   await new Promise((r) => setTimeout(r, 100));
 
@@ -275,6 +275,7 @@ test("bootstrap snippet reads stores, opens a screen, and presses Run with the p
       activePlan: { id: "plan_b", name: "Early Retirement" },
       route: "/chance-of-success",
     });
+    await assert.rejects(bridge.selectPlan("nope"), { code: "INVALID_INPUT" });
   } finally {
     sandbox.WebSocket = class {
       send() {}

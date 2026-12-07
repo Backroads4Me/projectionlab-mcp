@@ -86,10 +86,17 @@ export interface ReadStoresResult {
   values: Record<string, StoreReadEntry>;
 }
 
+/** A plan reference reported by an executor (`id`/`name` are `""` when unreadable). */
+export interface PlanRef {
+  id: string;
+  name: string;
+}
+
 export interface SelectPlanResult {
   switched: boolean;
-  previousPlan: { id: string; name: string };
-  activePlan: { id: string; name: string };
+  previousPlan: PlanRef;
+  activePlan: PlanRef;
+  /** Route open in ProjectionLab after the switch (the screen surfaced by the tool). */
   route: string | null;
 }
 
@@ -121,10 +128,13 @@ export const APP_METHODS: readonly AppMethod[] = [
 ];
 
 /**
- * The methods that only read. Every other method is a write, which the
- * server sends only to an executor that reports allowEdits on, and which the
- * extension refuses in the browser while its switch is off. Mirrored by
- * READ_METHODS in extension/src/wire.js.
+ * Wire methods allowed to run while the extension's "Enable agent plan edits"
+ * switch is off. Every other method counts as a write, which the server sends
+ * only when `allowEdits` is on and the extension refuses in the browser while
+ * it is off. `selectPlan` and `startMonteCarlo` mutate app UI/session state
+ * (switching the active plan or pressing Run) without altering plan inputs or
+ * settings, and are listed here intentionally. Mirrored by `READ_METHODS` in
+ * `extension/src/wire.js`.
  */
 export const READ_METHODS: readonly WireMethod[] = [
   "exportData",
@@ -134,8 +144,23 @@ export const READ_METHODS: readonly WireMethod[] = [
   "waitForApi",
   "apiVersion",
   "readStores",
+  // Deliberate carve-out: switches the active plan without editing plan inputs or settings.
   "selectPlan",
   ...APP_METHODS,
+];
+
+/** Optional capability flags advertised in `HelloFrame.features`. */
+export type HelloFeature = "expectApiVersion" | "appResults" | "storeReads" | "selectPlan";
+
+/**
+ * Capability flags advertised by the full browser extension. Kept in sync with
+ * `EXECUTOR_FEATURES` in `extension/src/wire.js` via `test/wire-lists.test.mjs`.
+ */
+export const EXECUTOR_FEATURES: readonly HelloFeature[] = [
+  "expectApiVersion",
+  "appResults",
+  "storeReads",
+  "selectPlan",
 ];
 
 /** First frame the executor sends after the socket opens. */
@@ -246,6 +271,8 @@ export type WireErrorCode =
   | "RUN_IN_PROGRESS"
   /** No projection yet, or the Run control is missing or disabled. */
   | "RUN_UNAVAILABLE"
+  /** Caller passed an invalid argument (such as an unknown or empty plan id). */
+  | "INVALID_INPUT"
   | "UNKNOWN";
 
 export interface ResponseFrame {

@@ -30,6 +30,8 @@ import {
   READ_METHODS,
   type AppMethod,
   type ClientFrame,
+  type HelloFeature,
+  type PlanRef,
   type ReadStoresResult,
   type RequestFrame,
   type ResponseFrame,
@@ -56,6 +58,44 @@ function originAllowed(origin: string | undefined): boolean {
     PROJECTIONLAB_ORIGINS.includes(origin) ||
     origin === new URL(config.appUrl).origin
   );
+}
+
+/** Capabilities advertised by a connected executor's hello frame. */
+interface ExecutorCapabilities {
+  guardsApiVersion: boolean;
+  appResults: boolean;
+  storeReads: boolean;
+  selectPlan: boolean;
+  editAccess: EditAccess;
+}
+
+function isPlanRef(value: unknown): value is PlanRef {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    typeof (value as PlanRef).id === "string" &&
+    typeof (value as PlanRef).name === "string"
+  );
+}
+
+function parseSelectPlanResult(raw: unknown): SelectPlanResult | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const candidate = raw as Partial<SelectPlanResult>;
+  if (
+    typeof candidate.switched !== "boolean" ||
+    !isPlanRef(candidate.previousPlan) ||
+    !isPlanRef(candidate.activePlan) ||
+    (candidate.route !== null && typeof candidate.route !== "string")
+  ) {
+    return null;
+  }
+  return {
+    switched: candidate.switched,
+    previousPlan: candidate.previousPlan,
+    activePlan: candidate.activePlan,
+    route: candidate.route,
+  };
 }
 
 /** One connection-check error line: code, message, then suggestion. The
@@ -372,28 +412,21 @@ export class ExtensionBridge implements Bridge {
         hello.instanceId.length <= 64
           ? hello.instanceId
           : "";
-      const guardsApiVersion =
-        Array.isArray(hello.features) && hello.features.includes("expectApiVersion");
-      const appResults = Array.isArray(hello.features) && hello.features.includes("appResults");
-      const storeReads = Array.isArray(hello.features) && hello.features.includes("storeReads");
-      const selectPlan = Array.isArray(hello.features) && hello.features.includes("selectPlan");
+      const hasFeature = (name: HelloFeature) =>
+        Array.isArray(hello.features) && hello.features.includes(name);
       const editAccess: EditAccess =
         typeof hello.allowEdits === "boolean"
           ? hello.allowEdits
             ? "enabled"
             : "disabled"
           : "unsupported";
-      this.admit(
-        ws,
-        hello.executor,
-        instanceId,
-        hello.takeover === true,
-        guardsApiVersion,
-        appResults,
-        storeReads,
-        selectPlan,
+      this.admit(ws, hello.executor, instanceId, hello.takeover === true, {
+        guardsApiVersion: hasFeature("expectApiVersion"),
+        appResults: hasFeature("appResults"),
+        storeReads: hasFeature("storeReads"),
+        selectPlan: hasFeature("selectPlan"),
         editAccess,
-      );
+      });
     });
   }
 
@@ -410,20 +443,16 @@ export class ExtensionBridge implements Bridge {
     executor: string,
     instanceId: string,
     takeover: boolean,
-    guardsApiVersion: boolean,
-    appResults: boolean,
-    storeReads: boolean,
-    selectPlan: boolean,
-    editAccess: EditAccess,
+    caps: ExecutorCapabilities,
   ): void {
     const incumbent = this.conn;
     if (!incumbent || incumbent.readyState !== WebSocket.OPEN) {
       if (incumbent) this.dropConnection("dropping a dead executor connection");
-      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, storeReads, selectPlan, editAccess);
+      this.adopt(ws, executor, instanceId, caps);
       return;
     }
     if (takeover || (instanceId !== "" && instanceId === this.connInstanceId)) {
-      this.adopt(ws, executor, instanceId, guardsApiVersion, appResults, storeReads, selectPlan, editAccess);
+      this.adopt(ws, executor, instanceId, caps);
       return;
     }
     log.info(
@@ -439,11 +468,7 @@ export class ExtensionBridge implements Bridge {
     ws: WebSocket,
     executor: string,
     instanceId: string,
-    guardsApiVersion: boolean,
-    appResults: boolean,
-    storeReads: boolean,
-    selectPlan: boolean,
-    editAccess: EditAccess,
+    caps: ExecutorCapabilities,
   ): void {
     if (this.conn && this.conn !== ws) {
       log.info("extension", `Replacing ${this.connExecutor} with ${executor}`);
@@ -460,12 +485,12 @@ export class ExtensionBridge implements Bridge {
     this.conn = ws;
     this.connExecutor = executor;
     this.connInstanceId = instanceId;
-    this.connGuardsApiVersion = guardsApiVersion;
-    this.connAppResults = appResults;
-    this.connStoreReads = storeReads;
-    this.connSelectPlan = selectPlan;
-    this.connEditAccess = editAccess;
-    log.info("extension", `Executor connected: ${executor} (plan edits ${editAccess})`);
+    this.connGuardsApiVersion = caps.guardsApiVersion;
+    this.connAppResults = caps.appResults;
+    this.connStoreReads = caps.storeReads;
+    this.connSelectPlan = caps.selectPlan;
+    this.connEditAccess = caps.editAccess;
+    log.info("extension", `Executor connected: ${executor} (plan edits ${caps.editAccess})`);
     ws.send(
       JSON.stringify({
         type: "helloAck",
@@ -738,6 +763,12 @@ export class ExtensionBridge implements Bridge {
         // the settings frame saying so arrived.
         this.connEditAccess = "disabled";
         return editsDisabledError("disabled");
+      case "INVALID_INPUT":
+        return new ProjectionLabError(
+          "INVALID_INPUT",
+          message,
+          "Verify the input against a fresh export (for example projectionlab_export_data or projectionlab_list_plans) and try again.",
+        );
       default:
         return new ProjectionLabError(
           "UNKNOWN",
@@ -795,6 +826,7 @@ export class ExtensionBridge implements Bridge {
     this.connGuardsApiVersion = false;
     this.connAppResults = false;
     this.connStoreReads = false;
+    this.connSelectPlan = false;
     this.connEditAccess = "unsupported";
     this.awaitingPong = false;
     this.exportCache = null;
@@ -1038,21 +1070,20 @@ export class ExtensionBridge implements Bridge {
   private requireAppResults(method: AppMethod): void {
     const isAction = method === "openScreen" || method === "startMonteCarlo";
     if (this.connAppResults || (isAction && this.connStoreReads)) return;
-    throw new ProjectionLabError(
+    throw this.outdatedExecutorError("cannot read ProjectionLab's results");
+  }
+
+  private outdatedExecutorError(what: string): ProjectionLabError {
+    return new ProjectionLabError(
       "EXECUTOR_OUTDATED",
-      `The connected browser executor (${this.connExecutor || "unknown"}) cannot read ProjectionLab's results`,
+      `The connected browser executor (${this.connExecutor || "unknown"}) ${what}`,
       "Ask the user to update the MCP Bridge for ProjectionLab extension (their browser's extensions page, or the store it came from), " +
         "or paste a fresh snippet from projectionlab_get_bootstrap. Everything else keeps working meanwhile.",
     );
   }
 
   private outdatedStoreReadsError(): ProjectionLabError {
-    return new ProjectionLabError(
-      "EXECUTOR_OUTDATED",
-      `The connected browser executor (${this.connExecutor || "unknown"}) cannot read ProjectionLab's stores`,
-      "Ask the user to update the MCP Bridge for ProjectionLab extension (their browser's extensions page, or the store it came from), " +
-        "or paste a fresh snippet from projectionlab_get_bootstrap. Everything else keeps working meanwhile.",
-    );
+    return this.outdatedExecutorError("cannot read ProjectionLab's stores");
   }
 
   supportsStoreReads(): boolean {
@@ -1064,19 +1095,34 @@ export class ExtensionBridge implements Bridge {
   }
 
   async selectPlan(planId: string): Promise<SelectPlanResult> {
+    if (typeof planId !== "string" || planId.length === 0) {
+      throw new ProjectionLabError(
+        "INVALID_INPUT",
+        "selectPlan requires a non-empty plan id",
+        "Pass a plan ID or name from projectionlab_list_plans and retry.",
+      );
+    }
     return this.serialize(async () => {
       await this.executorSocket();
       if (!this.connSelectPlan) {
+        throw this.outdatedExecutorError("cannot switch plans");
+      }
+      let raw: unknown;
+      try {
+        raw = await this.request("selectPlan", [{ key: this.requireApiKey(), planId }]);
+      } finally {
+        // The in-page switch may have landed even if the post-switch check threw.
+        this.invalidateCache();
+      }
+      const parsed = parseSelectPlanResult(redactSecrets(raw, { byName: true }));
+      if (!parsed) {
         throw new ProjectionLabError(
-          "EXECUTOR_OUTDATED",
-          `The connected browser executor (${this.connExecutor || "unknown"}) cannot switch plans`,
-          "Ask the user to update the MCP Bridge for ProjectionLab extension (their browser's extensions page, or the store it came from), " +
-            "or paste a fresh snippet from projectionlab_get_bootstrap. Everything else keeps working meanwhile.",
+          "APP_RESULTS_UNAVAILABLE",
+          "The browser executor returned an unexpected result for selectPlan",
+          "Retry; if it keeps happening, ask the user to update the MCP Bridge for ProjectionLab extension or paste a fresh snippet from projectionlab_get_bootstrap.",
         );
       }
-      const raw = await this.request("selectPlan", [{ key: this.requireApiKey(), planId }]);
-      this.invalidateCache();
-      return redactSecrets(raw, { byName: true }) as SelectPlanResult;
+      return parsed;
     });
   }
 

@@ -29,6 +29,10 @@ export async function storeReaderRequest(request) {
     fail("APP_RESULTS_UNAVAILABLE", `Projection results are not readable in this ProjectionLab version (${what}).`);
   const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
   const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  const planSummary = (obj) =>
+    isObject(obj) && typeof obj.id === "string"
+      ? { id: obj.id, name: typeof obj.name === "string" ? obj.name : "" }
+      : { id: "", name: "" };
 
   function waitForApi(timeoutMs) {
     return new Promise((resolve, reject) => {
@@ -50,7 +54,7 @@ export async function storeReaderRequest(request) {
   }
 
   function classifyError(error) {
-    const known = ["API_NOT_AVAILABLE", "APP_BUSY", "APP_RESULTS_UNAVAILABLE", "RUN_IN_PROGRESS", "RUN_UNAVAILABLE"];
+    const known = ["API_NOT_AVAILABLE", "APP_BUSY", "APP_RESULTS_UNAVAILABLE", "INVALID_INPUT", "RUN_IN_PROGRESS", "RUN_UNAVAILABLE"];
     if (known.includes(error?.code)) return error.code;
     const message = error instanceof Error ? error.message : String(error);
     return /api.?key|invalid key|unauthori[sz]ed|forbidden|\b401\b|\b403\b/i.test(message) ? "API_KEY_INVALID" : "UNKNOWN";
@@ -77,21 +81,39 @@ export async function storeReaderRequest(request) {
     return path;
   }
 
-  const isPlanScreen = (path) => path === "/plan" || (path.startsWith("/plan/") && !path.startsWith("/plan/settings"));
   const isChanceOfSuccessScreen = (path) => path === "/chance-of-success" || path.startsWith("/chance-of-success/");
-  const isNetWorthScreen = (path) => path === "/net-worth" || (path.startsWith("/net-worth/") && !path.startsWith("/net-worth/history"));
-  const SCREEN_ROUTES = {
-    plan: "/plan/overview",
-    chanceOfSuccess: "/chance-of-success",
-    home: "/home",
-    netWorth: "/net-worth",
-    cashFlow: "/cash-flow",
-    taxAnalytics: "/tax-analytics",
-    reports: "/reports",
-    estate: "/estate",
-    plans: "/plans",
+  // Routes mirror APP_SCREENS in src/appMap.ts; checked in test/wire-lists.test.mjs.
+  const SCREENS = {
+    plan: {
+      route: "/plan/overview",
+      isOpen: (path) => path === "/plan" || (path.startsWith("/plan/") && !path.startsWith("/plan/settings")),
+    },
+    chanceOfSuccess: {
+      route: "/chance-of-success",
+      isOpen: isChanceOfSuccessScreen,
+    },
+    home: {
+      route: "/home",
+      isOpen: (path) => path === "/" || path === "/dashboard" || path === "/home" || path.startsWith("/home/"),
+    },
+    netWorth: {
+      route: "/net-worth",
+      isOpen: (path) =>
+        path === "/net-worth" ||
+        (path.startsWith("/net-worth/") && path !== "/net-worth/history" && !path.startsWith("/net-worth/history/")),
+    },
+    cashFlow: { route: "/cash-flow" },
+    taxAnalytics: { route: "/tax-analytics" },
+    reports: { route: "/reports" },
+    estate: { route: "/estate" },
+    plans: { route: "/plans" },
   };
   const dialogOpen = () => Boolean(globalThis.document?.querySelector(".v-overlay--active.v-dialog"));
+  const requireNoDialog = () => {
+    if (dialogOpen()) {
+      throw fail("APP_BUSY", "A dialog is open in ProjectionLab. Ask the user to finish or close it, then try again.");
+    }
+  };
 
   function accountAllFeatures(stores) {
     const account = stores.get("account");
@@ -303,36 +325,36 @@ export async function storeReaderRequest(request) {
     return { route, dialogOpen: dialog, allFeatures, values };
   }
 
-  function isScreenOpen(screen, path) {
-    if (screen === "plan") return isPlanScreen(path);
-    if (screen === "chanceOfSuccess") return isChanceOfSuccessScreen(path);
-    if (screen === "netWorth") return isNetWorthScreen(path);
-    const target = SCREEN_ROUTES[screen];
-    return path === target || path.startsWith(`${target}/`);
+  function isScreenOpen(spec, path) {
+    if (spec.isOpen) return spec.isOpen(path);
+    return path === spec.route || path.startsWith(`${spec.route}/`);
   }
 
   async function openScreen(router, screen) {
     const path = requireRoutePath(router);
-    const target = Object.prototype.hasOwnProperty.call(SCREEN_ROUTES, screen) ? SCREEN_ROUTES[screen] : null;
-    if (!target) throw fail("UNKNOWN", `Not a screen this tool opens: ${screen}`);
-    if (isScreenOpen(screen, path)) return { moved: false, route: path };
-    if (dialogOpen()) {
-      throw fail("APP_BUSY", "A dialog is open in ProjectionLab. Ask the user to finish or close it, then try again.");
-    }
-    await router.push(target);
+    const spec = Object.prototype.hasOwnProperty.call(SCREENS, screen) ? SCREENS[screen] : null;
+    if (!spec) throw fail("UNKNOWN", `Not a screen this tool opens: ${screen}`);
+    if (isScreenOpen(spec, path)) return { moved: false, route: path };
+    requireNoDialog();
+    // Deliberately does not block on Compare/What If so read tools such as
+    // projectionlab_get_projection can still open /plan/overview.
+    await router.push(spec.route);
     return { moved: true, route: requireRoutePath(router) };
   }
 
-  function selectPlan(stores, router, planId) {
+  async function selectPlan(stores, router, planId) {
     if (typeof planId !== "string" || planId.length === 0) {
-      throw fail("UNKNOWN", "selectPlan requires a non-empty planId.");
+      throw fail("INVALID_INPUT", "selectPlan requires a non-empty planId.");
     }
-    if (dialogOpen()) {
-      throw fail("APP_BUSY", "A dialog is open in ProjectionLab. Ask the user to finish or close it, then try again.");
-    }
+    requireNoDialog();
     const compareStore = stores.get("compare");
-    const comparing = compareStore?.isComparing === true || compareStore?.compare?.active === true;
-    const whatIf = compareStore?.isWhatIf === true;
+    // The only guard against switching plans out from under Compare or What If,
+    // so an unreadable compare state must refuse rather than assume "not comparing".
+    if (!compareStore || typeof compareStore.isComparing !== "boolean") {
+      throw unavailable("compare state");
+    }
+    const comparing = compareStore.isComparing === true || compareStore?.compare?.active === true;
+    const whatIf = compareStore.isWhatIf === true;
     if (comparing || whatIf) {
       throw fail(
         "APP_BUSY",
@@ -341,35 +363,34 @@ export async function storeReaderRequest(request) {
           : "ProjectionLab is in Compare mode. Ask the user to leave Compare mode before switching plans.",
       );
     }
+    if (stores.get("worker")?.monteCarloState?.running === true) {
+      throw fail("RUN_IN_PROGRESS", "A Chance of Success run is in progress. Wait for it to finish before switching plans.");
+    }
     const planStore = stores.get("plan");
     if (!planStore) throw unavailable("no plan store");
-    const currentObj = planStore.plan;
-    const previousPlan = isObject(currentObj) && typeof currentObj.id === "string"
-      ? { id: currentObj.id, name: typeof currentObj.name === "string" ? currentObj.name : "" }
-      : { id: "", name: "" };
-    const route = routeString(router);
+    const previousPlan = planSummary(planStore.plan);
     if (previousPlan.id === planId) {
-      return { switched: false, previousPlan, activePlan: previousPlan, route };
+      return { switched: false, previousPlan, activePlan: previousPlan, route: requireRoutePath(router) };
     }
     if (typeof planStore.selectPlan !== "function") throw unavailable("planStore.selectPlan is unavailable");
-    const ok = planStore.selectPlan(planId);
+    const ok = await planStore.selectPlan(planId);
+    if (ok === false) {
+      throw fail("INVALID_INPUT", `Plan ${planId} could not be selected in ProjectionLab.`);
+    }
     const nextObj = planStore.plan;
-    if (ok === false || !isObject(nextObj) || nextObj.id !== planId) {
+    if (!isObject(nextObj) || nextObj.id !== planId) {
       throw unavailable(`could not select plan ${planId}`);
     }
-    const activePlan = {
-      id: nextObj.id,
-      name: typeof nextObj.name === "string" ? nextObj.name : "",
-    };
+    const activePlan = planSummary(nextObj);
+    // Re-read after the switch so any navigation triggered by plan selection is reflected.
+    const route = requireRoutePath(router);
     return { switched: true, previousPlan, activePlan, route };
   }
 
   function startMonteCarlo(stores, router) {
     const path = requireRoutePath(router);
     if (!isChanceOfSuccessScreen(path)) throw fail("RUN_UNAVAILABLE", "The Chance of Success screen is not open.");
-    if (dialogOpen()) {
-      throw fail("APP_BUSY", "A dialog is open in ProjectionLab. Ask the user to finish or close it, then try again.");
-    }
+    requireNoDialog();
     // ProjectionLab marks the Run button read-only during a run, not disabled, so
     // this flag is the only guard against pressing Run twice: refuse when it is
     // unreadable.
@@ -379,10 +400,7 @@ export async function storeReaderRequest(request) {
     const buttons = [...globalThis.document.querySelectorAll('button[aria-label="Run"], button[aria-label="Re-run"]')];
     const button = buttons.find((candidate) => !candidate.disabled && candidate.getClientRects().length > 0);
     if (!button) throw fail("RUN_UNAVAILABLE", "ProjectionLab's Run button is missing or disabled.");
-    const planObj = stores.get("plan")?.plan;
-    const plan = isObject(planObj) && typeof planObj.id === "string"
-      ? { id: planObj.id, name: typeof planObj.name === "string" ? planObj.name : "" }
-      : { id: "", name: "" };
+    const plan = planSummary(stores.get("plan")?.plan);
     const mcObj = stores.get("monte-carlo")?.montecarlo;
     const runRevisionBefore = isObject(mcObj) && isNumber(mcObj.runRevision) ? mcObj.runRevision : null;
     button.click();
@@ -399,7 +417,7 @@ export async function storeReaderRequest(request) {
     if (request.method === "readStores") result = readStores(stores, router, options.select, apiKey);
     else if (request.method === "openScreen") result = await openScreen(router, options.screen);
     else if (request.method === "startMonteCarlo") result = startMonteCarlo(stores, router);
-    else if (request.method === "selectPlan") result = selectPlan(stores, router, options.planId);
+    else if (request.method === "selectPlan") result = await selectPlan(stores, router, options.planId);
     else throw new Error(`Not a wire protocol method: ${request.method}`);
     return { ok: true, result };
   } catch (error) {

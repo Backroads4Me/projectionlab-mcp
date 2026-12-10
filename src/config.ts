@@ -11,8 +11,8 @@ export const USER_ENV_FILE = join(homedir(), ".projectionlab-mcp", ".env");
 // Precedence: the MCP host's `env` block, then the per-user file, then a
 // `.env` at the package root (a development checkout). dotenv never
 // overrides a variable that is already set, so load order is precedence.
-loadDotenv({ path: USER_ENV_FILE });
-loadDotenv({ path: resolve(__dirname, "../.env") });
+loadDotenv({ path: USER_ENV_FILE, quiet: true });
+loadDotenv({ path: resolve(__dirname, "../.env"), quiet: true });
 
 function optional(name: string, fallback: string): string {
   return process.env[name] || fallback;

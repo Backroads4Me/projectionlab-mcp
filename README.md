@@ -30,7 +30,7 @@ Everything the assistant does, you could do by hand in ProjectionLab. What it ad
 - **Think through tax strategy.** Talk through Roth conversions, tax brackets, and Medicare IRMAA thresholds against your own ages and income, then set up plan copies for ProjectionLab's Optimizer and projections to judge.
 - **Undo and history.** See what changed and when, and roll any change back.
 
-ProjectionLab computes every result. The assistant can read ProjectionLab's projection and Chance of Success for the plan you have open, and start a Chance of Success run when you ask; it never calculates its own figures.
+ProjectionLab computes its own projection and Chance of Success results. The assistant can read those results for the plan you have open and start a Chance of Success run when you ask. It may also calculate or estimate to guide you, clearly labeled as an estimate, but never substitutes its figures for ProjectionLab's results.
 
 ---
 

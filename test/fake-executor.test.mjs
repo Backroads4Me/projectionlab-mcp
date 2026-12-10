@@ -546,11 +546,13 @@ test("selectPlan requires the selectPlan feature and invalidates the export cach
 
   await assert.rejects(bridge.selectPlan(""), (err) => {
     assert.equal(err.code, "INVALID_INPUT");
+    assert.match(err.suggestion, /plan ID from projectionlab_get_summary/);
     return true;
   });
 
   let exportsCount = 0;
   let malformed = false;
+  let invalidInput = false;
   const selectFrames = [];
   const withFeature = connectExecutor({
     hello: { features: ["expectApiVersion", "storeReads", "selectPlan"], allowEdits: false },
@@ -561,6 +563,7 @@ test("selectPlan requires the selectPlan feature and invalidates the export cach
       }
       if (frame.method === "selectPlan") {
         selectFrames.push(frame);
+        if (invalidInput) return { ok: false, error: { code: "INVALID_INPUT", message: "Invalid plan" } };
         if (malformed) return { ok: true, result: { switched: true } };
         return {
           ok: true,
@@ -585,6 +588,15 @@ test("selectPlan requires the selectPlan feature and invalidates the export cach
   assert.equal(switched.activePlan.id, "plan_b");
   await bridge.exportData();
   assert.equal(exportsCount, 2);
+
+  invalidInput = true;
+  await assert.rejects(bridge.selectPlan("missing"), (err) => {
+    assert.equal(err.code, "INVALID_INPUT");
+    assert.match(err.suggestion, /projectionlab_export_data/);
+    assert.doesNotMatch(err.suggestion, /projectionlab_list_plans/);
+    return true;
+  });
+  invalidInput = false;
 
   // A malformed executor response invalidates the cache and reports APP_RESULTS_UNAVAILABLE.
   malformed = true;

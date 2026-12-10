@@ -767,7 +767,7 @@ export class ExtensionBridge implements Bridge {
         return new ProjectionLabError(
           "INVALID_INPUT",
           message,
-          "Verify the input against a fresh export (for example projectionlab_export_data or projectionlab_list_plans) and try again.",
+          "Verify the input against a fresh export with projectionlab_export_data and try again.",
         );
       default:
         return new ProjectionLabError(
@@ -1099,7 +1099,7 @@ export class ExtensionBridge implements Bridge {
       throw new ProjectionLabError(
         "INVALID_INPUT",
         "selectPlan requires a non-empty plan id",
-        "Pass a plan ID or name from projectionlab_list_plans and retry.",
+        "Pass a plan ID from projectionlab_get_summary and retry.",
       );
     }
     return this.serialize(async () => {

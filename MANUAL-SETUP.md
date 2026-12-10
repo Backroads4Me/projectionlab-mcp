@@ -4,7 +4,7 @@ The [README](README.md) has the easy way: paste one prompt into your AI
 assistant and it does these steps with you. Follow this page to set things up
 yourself instead.
 
-You need **Node.js 20 or newer** ([nodejs.org](https://nodejs.org)) and
+You need **Node.js 22 or newer** ([nodejs.org](https://nodejs.org)) and
 Chrome or Firefox 140 or newer; both are tested with this server. Edge and
 Brave run the same builds as Chrome and Firefox and are unverified.
 

@@ -35,7 +35,7 @@ The browser side connects via the extension (see `extension/README.md`) or the
 (zero errors), `npm test`, the extension checks above when `extension/`
 changed, and, when a browser is connected, `projectionlab_check_connection`.
 CI (`.github/workflows/ci.yml`) runs both the server and the extension
-checks on Node 20 for every pull request and push to `main`.
+checks on Node 22 for every pull request and push to `main`.
 
 ## Layout
 

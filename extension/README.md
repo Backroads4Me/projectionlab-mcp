@@ -17,7 +17,7 @@ competing for the server's single connection, and the loser stands by.
 
 ## Build and load (development)
 
-Requires Node.js 20 or newer.
+Requires Node.js 22 or newer.
 
 ```sh
 cd extension

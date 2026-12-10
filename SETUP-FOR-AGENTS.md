@@ -10,7 +10,7 @@ You are setting this up for a **non-technical user**. Explain each thing you nee
 
 **2. Store the key.** Write it to `~/.projectionlab-mcp/.env` as the line `PL_API_KEY=...` and make the file readable only by the user (`chmod 600`). Every MCP host on the machine reads this file, so the key lives in one place. Do not repeat the key back to the user. Writes stay disabled until the user turns them on in the extension; never ask them to until they have seen the tool working and explicitly ask to make changes.
 
-**3. Register the server with the user's MCP host.** The server runs with `npx`, which needs Node.js 20 or newer:
+**3. Register the server with the user's MCP host.** The server runs with `npx`, which needs Node.js 22 or newer:
 ```json
 {
   "mcpServers": {

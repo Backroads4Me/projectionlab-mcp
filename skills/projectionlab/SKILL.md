@@ -587,7 +587,7 @@ already stores rides through a write that changes another field beside it.
 
 Users know plan settings, events and accounts by their on-screen labels, not
 by paths. A listed value can also carry `uiLabel` and `uiLocation`: the control's label and
-where it is in ProjectionLab 5.0.0, with any mode that must be selected for it
+where it is in ProjectionLab, with any mode that must be selected for it
 to appear in parentheses (for example `inflation` is "Inflation Rate" under
 "Plan Settings > Rates (Fixed mode)"). Use them when describing a change or
 telling the user where to check it, and say "inflation rate", not

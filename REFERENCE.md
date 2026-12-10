@@ -137,8 +137,8 @@ The three results tools need extension 1.5.0 or newer, or a snippet from the cur
 | `projectionlab://plan-data` | Full export of all plans, Current Finances, settings and account history (refreshed per access) |
 | `projectionlab://summary` | High-level snapshot: net worth, account breakdown, plan count |
 | `projectionlab://knowledge` | Curated ProjectionLab data-model + FIRE/tax reference (static) |
-| `projectionlab://data-model` | Field meanings, units, and allowed values for path-addressable reads and writes, version-stamped to ProjectionLab 5.0.0 |
-| `projectionlab://app-map` | Where things are in the ProjectionLab 5.0.0 app: each screen's name, click path, route, contents, plan data, help articles and labelled fields (static) |
+| `projectionlab://data-model` | Field meanings, units, and allowed values for path-addressable reads and writes, version-stamped to the ProjectionLab release it describes |
+| `projectionlab://app-map` | Where things are in the ProjectionLab app: each screen's name, click path, route, contents, plan data, help articles and labelled fields (static) |
 | `projectionlab://guide` | Agent guide: setup walkthrough, tool selection, change workflow, privacy rules (static) |
 
 ## Prompts

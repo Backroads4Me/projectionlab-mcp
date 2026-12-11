@@ -107,9 +107,12 @@ function statusLine(err: ProjectionLabError): string {
 }
 
 const HELLO_TIMEOUT_MS = 5_000;
-/** Bytes a connection may send before its hello is read. A hello frame is a
- * few hundred bytes; the cap stops an unauthenticated peer from making the
- * server buffer a large frame (ws allows 100 MiB by default). */
+/** Bytes a connection may send before the server accepts its hello or
+ * yield. A hello frame is a few hundred bytes; the cap stops an
+ * unauthenticated peer from making the server buffer a large frame (ws
+ * allows 100 MiB by default). It also covers a socket that is being closed
+ * for a refused origin, token, or protocol, since ws keeps reading frames
+ * while the close handshake runs. */
 const MAX_PRE_HELLO_BYTES = 64 * 1024;
 /** How often to retry the WebSocket port while another instance holds it. */
 const PORT_RETRY_MS = 3_000;
@@ -330,11 +333,6 @@ export class ExtensionBridge implements Bridge {
         }
       });
       const origin = req.headers.origin;
-      if (!originAllowed(origin)) {
-        log.warn("extension", `Rejected connection from origin ${origin}`);
-        ws.close(CLOSE_CODES.AUTH_FAILED, "origin not allowed");
-        return;
-      }
       const socket = req.socket;
       let preHelloBytes = 0;
       const countPreHelloBytes = (chunk: Buffer) => {
@@ -346,18 +344,24 @@ export class ExtensionBridge implements Bridge {
         }
       };
       socket.on("data", countPreHelloBytes);
+      if (!originAllowed(origin)) {
+        log.warn("extension", `Rejected connection from origin ${origin}`);
+        ws.close(CLOSE_CODES.AUTH_FAILED, "origin not allowed");
+        return;
+      }
       this.awaitHello(ws, wss, origin, () => socket.off("data", countPreHelloBytes));
     });
   }
 
   /** New sockets must send a valid hello (or, from another server instance,
-   * a yield) before anything else. `helloRead` runs once the first message
-   * arrives, whatever it holds. */
+   * a yield) before anything else. `accepted` lifts the pre-hello byte cap
+   * and runs only when the socket becomes the executor or its yield is
+   * honored; a refused socket stays capped while it closes. */
   private awaitHello(
     ws: WebSocket,
     wss: WebSocketServer,
     rawOrigin: string | undefined,
-    helloRead: () => void,
+    accepted: () => void,
   ): void {
     const origin = rawOrigin ?? "(no origin)";
     const timer = setTimeout(() => {
@@ -366,7 +370,6 @@ export class ExtensionBridge implements Bridge {
 
     ws.once("message", (raw) => {
       clearTimeout(timer);
-      helloRead();
       const hello = parseFrame(raw);
       if (!hello) {
         ws.close(CLOSE_CODES.AUTH_FAILED, "malformed hello");
@@ -380,6 +383,7 @@ export class ExtensionBridge implements Bridge {
           ws.close(CLOSE_CODES.AUTH_FAILED, "yield refused");
           return;
         }
+        accepted();
         this.yieldPort(ws);
         return;
       }
@@ -420,7 +424,7 @@ export class ExtensionBridge implements Bridge {
             ? "enabled"
             : "disabled"
           : "unsupported";
-      this.admit(ws, hello.executor, instanceId, hello.takeover === true, {
+      this.admit(ws, hello.executor, instanceId, hello.takeover === true, accepted, {
         guardsApiVersion: hasFeature("expectApiVersion"),
         appResults: hasFeature("appResults"),
         storeReads: hasFeature("storeReads"),
@@ -436,22 +440,26 @@ export class ExtensionBridge implements Bridge {
    * requests takeover, or repeats the incumbent's instance id (an executor
    * must never be locked out by its own stale socket). An incumbent whose
    * socket is not open is dead and gets dropped first; the heartbeat is what
-   * clears a crashed incumbent that still looks open.
+   * clears a crashed incumbent that still looks open. `accepted` runs only
+   * for a socket that is adopted.
    */
   private admit(
     ws: WebSocket,
     executor: string,
     instanceId: string,
     takeover: boolean,
+    accepted: () => void,
     caps: ExecutorCapabilities,
   ): void {
     const incumbent = this.conn;
     if (!incumbent || incumbent.readyState !== WebSocket.OPEN) {
       if (incumbent) this.dropConnection("dropping a dead executor connection");
+      accepted();
       this.adopt(ws, executor, instanceId, caps);
       return;
     }
     if (takeover || (instanceId !== "" && instanceId === this.connInstanceId)) {
+      accepted();
       this.adopt(ws, executor, instanceId, caps);
       return;
     }

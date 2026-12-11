@@ -300,6 +300,72 @@ test("a connection that sends too much before hello is dropped at once", async (
   await exec.done;
 });
 
+/** A raw client that completes the upgrade, with an optional Origin header. */
+async function rawUpgrade(origin) {
+  const raw = net.connect(PORT, "127.0.0.1");
+  await new Promise((resolve, reject) => {
+    raw.once("connect", resolve);
+    raw.once("error", reject);
+  });
+  raw.write(
+    "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+      "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n" +
+      (origin ? `Origin: ${origin}\r\n` : "") +
+      "\r\n",
+  );
+  await new Promise((resolve) => raw.once("data", resolve));
+  raw.on("error", () => {});
+  return raw;
+}
+
+/** A masked text frame (RFC 6455 5.2) with an all-zero mask key, so the
+ * payload goes on the wire as is. */
+function maskedTextFrame(payload) {
+  const body = Buffer.from(payload);
+  const header = Buffer.alloc(14);
+  header[0] = 0x81;
+  header[1] = 0x80 | 127;
+  header.writeBigUInt64BE(BigInt(body.length), 2);
+  return Buffer.concat([header, body]);
+}
+
+/** Sends a 1 MiB frame announcement and 128 KiB of it, then asserts that the
+ * server drops the socket well before ws's 30-second close timeout. */
+async function assertLargeFrameDropped(raw) {
+  const closed = new Promise((resolve) => raw.once("close", resolve));
+  const started = Date.now();
+  const header = Buffer.alloc(14);
+  header[0] = 0x81;
+  header[1] = 0x80 | 127;
+  header.writeBigUInt64BE(1024n * 1024n, 2);
+  raw.write(Buffer.concat([header, Buffer.alloc(128 * 1024)]));
+  await closed;
+  assert.ok(Date.now() - started < 2_000, `closed after ${Date.now() - started}ms`);
+}
+
+test("a connection refused for a bad token is dropped when it keeps sending", async () => {
+  const raw = await rawUpgrade();
+  raw.write(maskedTextFrame(JSON.stringify({ type: "hello", token: "wrong", protocolVersion: PROTOCOL_VERSION })));
+  await assertLargeFrameDropped(raw);
+
+  const exec = connectExecutor({ handler: healthyHandler });
+  await exec.ready;
+  assert.ok(await bridge.describePluginApi());
+  exec.ws.close();
+  await exec.done;
+});
+
+test("a connection refused for its origin is dropped when it keeps sending", async () => {
+  const raw = await rawUpgrade("https://evil.example");
+  await assertLargeFrameDropped(raw);
+
+  const exec = connectExecutor({ handler: healthyHandler });
+  await exec.ready;
+  assert.ok(await bridge.describePluginApi());
+  exec.ws.close();
+  await exec.done;
+});
+
 test("helloAck carries the server release and checkConnection names the executor", async () => {
   const { VERSION } = await import("../dist/version.js");
   const exec = connectExecutor({ executor: "extension/9.9.9", handler: healthyHandler });

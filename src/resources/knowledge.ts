@@ -100,6 +100,41 @@ When evaluating plan elements or answering user questions, anchor claims with ta
   the plan open in the app (projectionlab_get_projection,
   projectionlab_get_chance_of_success).
 
+## ProjectionLab Modeling Gotchas
+
+These storage rules explain mistakes that show up in otherwise reasonable plans.
+
+- **Rate-scale split.** Almost every rate in ProjectionLab is stored in
+  **percentage points** (\`inflation: 3\` = 3%, \`investmentReturn: 7\` = 7%,
+  \`estate.taxDeferredRate: 22\` = 22%). The exceptions are
+  \`variables.taxStrategy.bracketRate\`,
+  \`variables.taxStrategy.capGainsBracketRate\`, and
+  \`variables.gainHarvestingStrategy.capGainsBracketRate\`, which are **decimal
+  fractions** (\`0.22\` = 22%, \`0.15\` = 15%, \`0\` = 0%).
+- **Two account-ID namespaces.** Current Finances account IDs
+  (\`documents.currentFinances.accounts[id]\`) are used by
+  \`plan.accounts.events[].accountId\`, \`plan.assets.events[].assetId\`,
+  \`securedByAssetId\`, \`projectionlab_update_account\`, and
+  \`projectionlab_update_account_balances\`. Plan account event IDs
+  (\`plan.accounts.events[].id\`) are used by
+  \`plan.priorities.events[].accountId\`, \`fundWithAccounts\`,
+  \`routeToAccounts\`, \`offsetAccounts\`,
+  \`variables.rothConversionStrategy.sourceAccountIds\`, and
+  \`variables.gainHarvestingStrategy.sourceAccountIds\`. Never mix the two.
+- **\`today$\` vs. \`grow$\` vs. \`$\`.** Healthcare, Medical, and Long-Term Care
+  templates default to \`amountType: "grow$"\` with \`yearlyChange: { type:
+  "inflation+", amount: 2 }\`. Under \`"grow$"\`, an event starting 25 years in
+  the future compounds at inflation + 2% for all 25 years *before* it starts,
+  whereas \`"today$"\` inflates only at baseline inflation. \`"$"\` is an actual
+  (future-dollar) amount, not a today's-dollar amount, so confirm which basis
+  the entered amount is meant on.
+- **Dynamic strategy vs. manual Roth conversions.** Automated
+  \`variables.rothConversionStrategy\` + \`variables.taxStrategy\` recalculates
+  conversions dynamically inside every Monte Carlo trial, stopping at bracket,
+  ACA, IRMAA, and NIIT ceilings in good or bad markets. Manual per-account
+  \`rothConversions\` schedules convert fixed amounts regardless of market
+  crashes unless paired carefully with those settings.
+
 ## Plan-change outcome metrics
 
 Evaluate a plan change primarily with ProjectionLab's projected ending net worth
@@ -115,6 +150,34 @@ RUN_IN_PROGRESS error) as \`runRevision\`; without a run result, pass the
 write's \`chanceOfSuccessRunRevision\` unchanged as \`afterRunRevision\`.
 Pass one of the two, never both, and never add 1 yourself. A result that is
 not fresh names why in \`staleReason\`.
+
+## projectionlab_get_projection fields cookbook
+
+The yearly table always returns \`year\`, \`age\`, \`spouseAge\`,
+\`netWorth\`, \`liquidNetWorth\`, \`income\`, \`spending\`, \`taxes\`, and
+\`shortfall\`. The result also carries \`rollups\` (\`totals\`,
+\`shortfallYears\`, \`extremes\`) and, with \`groupByPhase: true\`, \`phases\`.
+\`fields\` adds per-year values or filters categories:
+
+- **Summary metric totals:** a bare metric key returns that chart metric's
+  total: \`"investableAssets"\`, \`"netIncome"\`, \`"effectiveTaxRate"\`,
+  \`"wr"\` (withdrawal rate), \`"savingsRate"\`, \`"drawdown"\`.
+- **Category line items:** \`"category.selector"\` returns populated items
+  (\`id\`, \`name\`, \`type\`, \`section\`, \`amount\`) whose id is the selector
+  or starts with \`"selector:"\`, or whose type is the selector;
+  \`"category.*"\` returns every populated item. Examples:
+  \`"income.rothConversions"\`, \`"income.social-security"\`, \`"income.*"\`,
+  \`"expenses.health-care"\`, \`"expenses.medicare"\`, \`"expenses.*"\`,
+  \`"subsidies.acaSubsidies"\`, \`"subsidies.acaMagi"\`,
+  \`"subsidies.federalPovertyLevelPercent"\`,
+  \`"taxableIncome.acaPremiumTaxCredit"\`, \`"taxes.*"\`.
+- **Row and filer paths:** a dotted path into a projection row returns that
+  value: \`"endingValues"\`, \`"filerVariables.total.irmaaMagi"\`.
+- **One-year discovery trick:** when you need exact line-item IDs for RMDs,
+  specific taxes, or withdrawals, read a single year with
+  \`fromYear: Y, toYear: Y\` and
+  \`fields: ["income.*", "expenses.*", "taxes.*", "subsidies.*"]\` to see
+  every populated line item without bloating context.
 
 ## Account tax vocabulary
 
@@ -211,6 +274,31 @@ slightly differently.
 7. Inflation: healthcare and long-term care costs rise with inflation and are
    often decades out; check how the plan assumes them.
 
+## Planning playbooks
+
+- **Sandbox Experiment Playbook.** Never mutate the user's primary plan to test a
+  hypothesis. (1) Read the baseline \`projectionlab_get_projection\` and keep
+  its \`rollups\`. (2) \`projectionlab_clone_plan\` to
+  \`"<Plan> - Test: <Scenario>"\`. (3) Patch the clone with
+  \`projectionlab_update_plan_settings\` or
+  \`projectionlab_update_plan_event\`. (4) Ask the user's permission to
+  \`projectionlab_select_plan\` the clone and read
+  \`projectionlab_get_projection\`. (5) Compare \`finalNetWorth\`,
+  \`rollups.totals.taxes\`, \`rollups.shortfallYears\`, and
+  \`rollups.extremes.minLiquidNetWorth\`. (6) Offer to keep the clone, apply
+  the change to the main plan, or \`projectionlab_delete_plan\` the scratch
+  clone.
+- **Early-Retirement ACA-to-Medicare Bridge Playbook.** Run
+  \`projectionlab_audit_plan\`; inspect \`subsidies.acaMagi\` and
+  \`subsidies.acaSubsidies\` in pre-65 years; compare
+  \`taxStrategy.acaCeiling: true\` with aggressively filling the 12%/22% Roth
+  conversion bracket while watching the 2-year-lookback
+  \`filerVariables.total.irmaaMagi\` starting at age 63.
+- **Survivor / Single-Filer Tax Compression Playbook.** For couples, suggest cloning the
+  plan to test an earlier first-spouse life expectancy, then check how
+  single-filer brackets, lower IRMAA cliffs, and reduced Social Security
+  affect the surviving spouse's taxes and drawdown.
+
 ## ProjectionLab help articles
 
 ProjectionLab's own pages, linked for the user and summarized here for a model
@@ -269,13 +357,11 @@ ProjectionLab's wording.
   account type that drives its required distributions.
 - **Set account growth, dividends, and fees** [accounts: investmentGrowthType, dividendType, yearlyFee]
   https://projectionlab.com/help/set-account-growth-dividends-and-fees - a
-  custom rate covers the account's stock portion while its bond portion keeps
-  following the plan's bond rates, unless its bond share is set to 0%. A custom
-  rate can stay fixed or move with the Chance of Success trials. Without its
-  own bond setting, an account's bond share comes from the plan's Bond
-  Placement: spread evenly, or filled in account order (Prioritize Accounts),
-  which can leave an early account all bonds so its growth setting has no
-  effect. projectionlab_update_plan_event notes this on a growth change.
+  custom rate covers the account's stock share; its bond share follows the
+  plan's bond rates unless the account sets its own. Without an account bond
+  setting, plan Bond Placement can fill it with bonds first and make its growth
+  setting ineffective. projectionlab_update_plan_event notes this on a growth
+  change.
 - **Schedule a manual Roth conversion** [accounts: the event's rothConversions]
   https://projectionlab.com/help/schedule-a-manual-roth-conversion - set
   conversion amounts and years on one retirement account instead of following a
@@ -309,14 +395,13 @@ ProjectionLab's wording.
   later spending, essential versus discretionary, and which account pays.
 - **Plan for ACA Marketplace coverage** [expenses: healthcareType aca, benchmarkAmount, advanceCreditPercent, householdSize]
   https://projectionlab.com/help/plan-for-aca-marketplace-coverage - the full
-  premium, the Premium Tax Credit, and the years you expect coverage. The
-  expense amount is the full premium; benchmarkAmount is the monthly
-  second-lowest-cost Silver premium the credit is figured from, and without it
-  ProjectionLab warns and models no credit. advanceCreditPercent (0-100,
-  default 100) is the share of the credit paid in advance; householdSize,
-  when absent, follows the plan's household. Read the yearly credit with
-  projectionlab_get_projection fields subsidies.acaSubsidies,
-  subsidies.acaMagi and taxableIncome.acaPremiumTaxCredit.
+  premium, the Premium Tax Credit, and the coverage years. The expense amount
+  is the full premium; benchmarkAmount is the monthly second-lowest-cost Silver
+  premium behind the credit, and without it ProjectionLab models no credit.
+  advanceCreditPercent (0-100, default 100) is the share paid in advance;
+  householdSize defaults to the plan's household. Read yearly values from
+  projectionlab_get_projection (subsidies.acaSubsidies, subsidies.acaMagi,
+  taxableIncome.acaPremiumTaxCredit).
 - **Plan for Medicare costs** [expenses: healthcareType]
   https://projectionlab.com/help/medicare-costs - the Medicare expense each
   adult carries from 65, with coverage and premium choices.

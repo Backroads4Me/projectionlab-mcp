@@ -115,11 +115,13 @@ When the user asks what this server is good for, or seems unsure where to
 start, offer workflows like these:
 
 - **Balance refresh**: the user pastes statement figures, or another
-  connected tool supplies them, and `projectionlab_update_account` updates the
-  matching Current Finances accounts.
-- **Plan audit**: read the plan and flag stale balances, expenses that end too
-  early or never end, inconsistent growth or inflation settings, and benefit
-  start ages that look unintended.
+  connected tool supplies them, and `projectionlab_update_account` updates one
+  matching Current Finances account or `projectionlab_update_account_balances`
+  updates several in one previewed, snapshotted batch.
+- **Plan audit**: `projectionlab_audit_plan` runs six deterministic checks for
+  common modeling pitfalls; also read the plan and flag stale balances,
+  expenses that end too early or never end, inconsistent growth or inflation
+  settings, and benefit start ages that look unintended.
 - **Explain the plan**: `projectionlab_get_settings_report` for one plan or two
   side by side; `projectionlab_diff` for exact differences between plans or
   against a snapshot.
@@ -150,6 +152,30 @@ trying; call it an estimate, never present it in place of a figure
 ProjectionLab computes, and let ProjectionLab's figure stand where the two
 disagree.
 
+## Planning playbooks
+
+- **Sandbox Experiment Playbook.** Never mutate the user's primary plan to test a
+  hypothesis. (1) Read the baseline `projectionlab_get_projection` and keep
+  its `rollups`. (2) `projectionlab_clone_plan` to
+  `"<Plan> - Test: <Scenario>"`. (3) Patch the clone with
+  `projectionlab_update_plan_settings` or
+  `projectionlab_update_plan_event`. (4) Ask the user's permission to
+  `projectionlab_select_plan` the clone and read
+  `projectionlab_get_projection`. (5) Compare `finalNetWorth`,
+  `rollups.totals.taxes`, `rollups.shortfallYears`, and
+  `rollups.extremes.minLiquidNetWorth`. (6) Offer to keep the clone, apply the
+  change to the main plan, or `projectionlab_delete_plan` the scratch clone.
+- **Early-Retirement ACA-to-Medicare Bridge Playbook.** Run
+  `projectionlab_audit_plan`; inspect `subsidies.acaMagi` and
+  `subsidies.acaSubsidies` in pre-65 years; compare
+  `taxStrategy.acaCeiling: true` with aggressively filling the 12%/22% Roth
+  conversion bracket while watching the 2-year-lookback
+  `filerVariables.total.irmaaMagi` starting at age 63.
+- **Survivor / Single-Filer Tax Compression Playbook.** For couples, suggest cloning the
+  plan to test an earlier first-spouse life expectancy, then check how
+  single-filer brackets, lower IRMAA cliffs, and reduced Social Security
+  affect the surviving spouse's taxes and drawdown.
+
 ## Reading the plan
 
 Plans are addressed by `planIdentifier`: a plan name (case-insensitive; a
@@ -162,15 +188,17 @@ narrowest read that answers the question.
 | Question | Tool |
 |---|---|
 | Plan names, account IDs, counts | `projectionlab_describe_schema` |
+| Deterministic audit for six modeling pitfalls | `projectionlab_audit_plan` |
 | Today's balances and net worth | `projectionlab_get_summary` |
-| One whole plan | `projectionlab_get_plan` |
+| One whole plan (large; use only when a targeted read cannot answer) | `projectionlab_get_plan` |
 | One section of a plan, one event, or one path in it | `projectionlab_get_plan_section` |
 | Assumptions, Chance of Success, withdrawal strategy | `projectionlab_get_plan_settings` |
 | A readable report of a plan's settings, or two plans' settings side by side | `projectionlab_get_settings_report` |
 | One plan's inputs and assumptions as a document to keep, print, or share | `projectionlab_get_plan_report` |
 | Current Finances, or one account's editable paths | `projectionlab_get_current_finances` |
-| ProjectionLab's projection of the open plan (outcome, net worth by year, milestones) | `projectionlab_get_projection` |
+| ProjectionLab's projection of the open plan (outcome, rollups, optional phases, yearly rows, milestones) | `projectionlab_get_projection` |
 | ProjectionLab's latest Chance of Success run | `projectionlab_get_chance_of_success` |
+| A slice or JSON sub-path of a spilled export, without local file access | `projectionlab_read_export_slice` |
 | Where something is in the ProjectionLab app | `projectionlab_find_in_app` |
 | Everything (rarely needed) | `projectionlab_export_data` |
 | Snapshots already saved (id, time, operation, sections) | `projectionlab_list_snapshots` |
@@ -188,6 +216,13 @@ narrowest read that answers the question.
   `withdrawalStrategy`, `montecarlo`), and optionally an `eventIdentifier`
   (event name or ID), a `path` such as `events[2].rothConversions`, and
   `listPaths: true` to list editable dot paths with their JSON types.
+- For a plan review, start with `projectionlab_check_connection`,
+  `projectionlab_audit_plan`, `projectionlab_get_plan_settings`, targeted
+  `projectionlab_get_plan_section` calls for `milestones`, `income`,
+  `expenses`, `accounts`, and `priorities`, then
+  `projectionlab_get_projection` with `groupByPhase: true` when the plan is
+  active. Reserve `projectionlab_get_plan` for cases targeted reads cannot
+  answer.
 - `projectionlab_get_plan_settings` returns `variables`, `montecarlo` and
   `withdrawalStrategy` as dot paths with JSON types; pass `section` for one.
 - `projectionlab_get_settings_report` renders the same three sections as a
@@ -291,14 +326,20 @@ narrowest read that answers the question.
   too.
 - Results over about 100,000 characters are written to
   `~/.projectionlab-mcp/exports/` and returned as a file path (pruned
-  automatically after 30 days). Read the parts you need from the file.
+  automatically after 30 days). `projectionlab_read_export_slice` reads a
+  character slice or a redacted JSON sub-path from one of those files, given
+  its bare `fileName` or full `filePath`; it reads only files directly in the
+  exports folder and rejects traversal, symlinks and other extensions. If
+  local file tools are available, you can also read `filePath` directly with
+  offset/limit or jq.
 - `projectionlab_describe_plugin_api` lists the Plugin API methods the running
   app exposes. Use it before concluding that a capability does not exist.
 
-Resources: `projectionlab://knowledge` (data model, FIRE and decumulation
-concepts, retirement tax concepts without yearly figures, an analysis
-checklist, and an index of ProjectionLab help articles grouped by the plan
-section each one writes to; when the user asks how to do something in
+Resources: `projectionlab://knowledge` (data model, modeling gotchas,
+`projectionlab_get_projection` fields cookbook, FIRE and decumulation concepts,
+retirement tax concepts without yearly figures, planning playbooks, an
+analysis checklist, and an index of ProjectionLab help articles grouped by the
+plan section each one writes to; when the user asks how to do something in
 ProjectionLab, answer from that index and link the page it lists),
 `projectionlab://data-model` (field meanings, units, and allowed values for
 `listPaths` writes, version-stamped), `projectionlab://app-map` (where each
@@ -339,11 +380,15 @@ tab. None needs "Enable agent plan edits", because none changes plan data.
 - `projectionlab_get_projection` reads the open plan's projection: its
   outcome, net worth at retirement and at the end of the plan, a yearly table
   (net worth, liquid net worth, income, spending, taxes, shortfall, and any
-  `fields` asked for) and milestone years, sorted by year. `milestones` holds
-  the plan's milestones and the events ProjectionLab marks as key, such as
-  running out of money; `allEvents: true` adds the start and end of every
-  income, expense and asset event. When the user is on another screen
-  it opens the plan overview and leaves them there. It waits until
+  `fields` asked for), rollups and milestone years, sorted by year. The
+  `rollups` field carries lifetime totals, `shortfallYears` and `extremes`
+  (lowest net worth and liquid net worth, highest taxes and spending).
+  `groupByPhase: true` adds milestone-bounded `phases`; with
+  `omitYears: true` and `groupByPhase: true`, the raw yearly rows are omitted.
+  `milestones` holds the plan's milestones and the events ProjectionLab marks
+  as key, such as running out of money; `allEvents: true` adds the start and
+  end of every income, expense and asset event. When the user is on another
+  screen it opens the plan overview and leaves them there. It waits until
   ProjectionLab has finished computing.
 - `projectionlab_run_chance_of_success` presses Run (or Re-run) on the Chance
   of Success screen, as the user would, and returns once the run has started,
@@ -375,14 +420,6 @@ Using them:
   `stale: true` with `staleReason` (`older-than-write`, `older-than-run`,
   `rerun-required` or `page-dirty`); offer a new run, and say so when the
   summary says the run may have failed.
-- `fields` on `projectionlab_get_projection` reads more of ProjectionLab's
-  yearly results: a summary category total (`taxes`), one category's line
-  items by `category.selector` (`subsidies.acaSubsidies`,
-  `taxableIncome.acaPremiumTaxCredit`, `expenses.health-care`, or
-  `category.*` for all), or a dotted row path
-  (`filerVariables.total.irmaaMagi`). Extension 1.5.0 reads only totals and
-  top-level row values: there, line items and dotted paths come back `null`,
-  which means "update the extension", not "no amount".
 - `gated: true` means the account does not have all of ProjectionLab's
   features; no figures are returned, and the user reads what their account
   shows in the app.
@@ -404,6 +441,34 @@ Using them:
   information, not a recommendation. To explore a change, offer to test it in
   a copy (`projectionlab_clone_plan`): once the user opens the copy in
   ProjectionLab, read its results and compare them with the original's.
+
+#### `projectionlab_get_projection` fields cookbook
+
+- **Always returned yearly columns:** `year`, `age`, `spouseAge`,
+  `netWorth`, `liquidNetWorth`, `income`, `spending`, `taxes`, and
+  `shortfall`; the result also carries `rollups` (`totals`, `shortfallYears`,
+  `extremes`).
+- **Summary metric totals:** a bare metric key returns that chart metric's
+  total: `"investableAssets"`, `"netIncome"`, `"effectiveTaxRate"`, `"wr"`
+  (withdrawal rate), `"savingsRate"`, `"drawdown"`.
+- **Category line-item selectors:** `"category.selector"` returns populated
+  items (`id`, `name`, `type`, `section`, `amount`) whose id is the selector
+  or starts with `"selector:"`, or whose type is the selector;
+  `"category.*"` returns all populated items. Examples:
+  `"income.rothConversions"`, `"income.social-security"`, `"income.*"`,
+  `"expenses.health-care"`, `"expenses.medicare"`, `"expenses.*"`,
+  `"subsidies.acaSubsidies"`, `"subsidies.acaMagi"`,
+  `"subsidies.federalPovertyLevelPercent"`,
+  `"taxableIncome.acaPremiumTaxCredit"`, `"taxes.*"`.
+- **Row and filer paths:** a dotted path into a row gives its value, such as
+  `"endingValues"` or `"filerVariables.total.irmaaMagi"`.
+- **One-year discovery trick:** when you need exact line-item IDs for RMDs,
+  specific taxes or withdrawals, call `projectionlab_get_projection` for one
+  year (`fromYear: Y, toYear: Y`) with
+  `fields: ["income.*", "expenses.*", "taxes.*", "subsidies.*"]` to see every
+  populated line item without bloating context. Extension 1.5.0 reads only
+  totals and top-level row values: there, line items and dotted paths come
+  back `null`, which means "update the extension", not "no amount".
 
 ### What the server cannot tell you
 
@@ -445,12 +510,21 @@ These traits of the ProjectionLab 5 data show through the tools:
   workspace's plan settings (`activeId`, `baselineId`, `alignment`, `tabs`).
   Report them as stored values; they do not tell you which plan the user is
   working in, and a value the export leaves empty reads `"not reported"`.
-- **Events linked to Current Finances.** A plan account or asset event names
-  its Current Finances item in `accountId` or `assetId`, so
-  `projectionlab_get_plan_section` also finds the event by that id when the
-  `eventIdentifier` matches no event id or name. A priority's `accountId` is
-  different: it holds the id of the plan's account event, not the Current
-  Finances account id. Keep the two kinds of id apart.
+- **Two account-ID namespaces.** A plan account or asset event names its
+  Current Finances item in `accountId` or `assetId`; those are Current
+  Finances account IDs (`documents.currentFinances.accounts[id]`), used by
+  `plan.accounts.events[].accountId`, `plan.assets.events[].assetId`,
+  `securedByAssetId`, `projectionlab_update_account`, and
+  `projectionlab_update_account_balances`. Plan account event IDs
+  (`plan.accounts.events[].id`) are used by
+  `plan.priorities.events[].accountId`, `fundWithAccounts`,
+  `routeToAccounts`, `offsetAccounts`,
+  `variables.rothConversionStrategy.sourceAccountIds`, and
+  `variables.gainHarvestingStrategy.sourceAccountIds`. A priority's `accountId`
+  is therefore the plan account event id, not the Current Finances id; never
+  mix the two. `projectionlab_get_plan_section` also finds a plan account or
+  asset event by its linked Current Finances id when `eventIdentifier` matches
+  no event id or name.
 - **Linked fields belong to Current Finances.** A linked event takes some fields from the item it links to, and ProjectionLab
   overwrites a value written to them in the plan. An account event takes its
   name, type, balance, owner, icon, liquidity, cost basis and withdrawal terms
@@ -464,9 +538,10 @@ These traits of the ProjectionLab 5 data show through the tools:
   instead, after telling the user it changes every plan linked to that
   item. projectionlab://data-model lists every linked field.
 - **Current Finances is shared by every plan.** An account has one Current
-  Finances document, not one per plan, so `projectionlab_update_account` and
-  a Current Finances restore change what every plan starts from. Say so in
-  the preview before confirming. Plans keep their own copies of the linked
+  Finances document, not one per plan, so `projectionlab_update_account`,
+  `projectionlab_update_account_balances` and a Current Finances restore
+  change what every plan starts from. Say so in the preview before
+  confirming. Plans keep their own copies of the linked
   fields. Those copies refresh when a plan is opened or saved, so an export
   can show an old value in a plan nobody has opened since. Read today's
   figure from Current Finances, not from a plan event. A balance or value
@@ -507,6 +582,28 @@ These traits of the ProjectionLab 5 data show through the tools:
   with or restored onto ProjectionLab 5 data: `projectionlab_diff` and
   `projectionlab_rollback` refuse it with `LAYOUT_MISMATCH`. A ProjectionLab 4
   backup goes back only through the Restore action in the app.
+
+### ProjectionLab Modeling Gotchas
+
+- **Rate-scale split.** Almost every rate in ProjectionLab is in percentage
+  points (`inflation: 3` = 3%, `investmentReturn: 7` = 7%,
+  `estate.taxDeferredRate: 22` = 22%). The exceptions are
+  `variables.taxStrategy.bracketRate`,
+  `variables.taxStrategy.capGainsBracketRate`, and
+  `variables.gainHarvestingStrategy.capGainsBracketRate`, which are decimal
+  fractions (`0.22` = 22%, `0.15` = 15%, `0` = 0%).
+- **`today$` vs. `grow$` vs. `$`.** Healthcare, Medical and Long-Term Care
+  templates default to `amountType: "grow$"` with
+  `yearlyChange: { type: "inflation+", amount: 2 }`. An event starting 25 years
+  out under `"grow$"` compounds at inflation + 2% for all 25 years *before* it
+  starts; `"today$"` inflates at baseline inflation, and `"$"` is an actual
+  future-dollar amount, not today's dollars.
+- **Dynamic strategy vs. manual Roth conversions.** Automated
+  `variables.rothConversionStrategy` + `variables.taxStrategy` recalculates
+  conversions dynamically inside every Monte Carlo trial, stopping at bracket,
+  ACA, IRMAA and NIIT ceilings in good or bad markets. Manual per-account
+  `accounts.events[].rothConversions` schedules convert fixed amounts
+  regardless of market crashes unless paired carefully.
 
 ## Changing the plan
 
@@ -640,17 +737,19 @@ Every tool below also takes `confirm` (default `false`, a dry run).
 | Assumption, Chance of Success or withdrawal setting | `projectionlab_update_plan_settings` | `planIdentifier`, `section`, `changes` (path -> value) |
 | One income, expense, account, asset, milestone or priority event in a plan | `projectionlab_update_plan_event` | `planIdentifier`, `section`, `eventIdentifier`, `pathChanges` |
 | A new income or expense item in a plan | `projectionlab_add_plan_event` | `planIdentifier`, `section` (`income` or `expenses`), `type`, optional `name`, `amount`, `start`, `end`, `pathChanges` |
-| Remove an income or expense item from a plan | `projectionlab_remove_plan_event` | `planIdentifier`, `section`, `eventIdentifier` |
+| A new custom milestone in a plan | `projectionlab_add_plan_event` | `planIdentifier`, `section` (`"milestones"`), `type` (`"milestone"` or `"custom"`), `name`, `milestoneCriteria` (1-5 criteria), optional `icon`/`color` via `pathChanges` |
+| Remove an income, expense or custom milestone item | `projectionlab_remove_plan_event` | `planIdentifier`, `section` (`income`, `expenses` or `milestones`), `eventIdentifier` |
 | One Current Finances account, debt or real asset | `projectionlab_update_account` | `accountId` (exact), `pathChanges` |
+| Several Current Finances accounts, debts or real assets in one batch | `projectionlab_update_account_balances` | `updates`: `[{ accountIdentifier, balance?, costBasis?, value?, purchasePrice? }]` |
 | A what-if copy of a plan | `projectionlab_clone_plan` | `planIdentifier`, `newName` |
 | Remove a plan the user has decided to discard | `projectionlab_delete_plan` | `planId` (exact ID only) |
 | A whole plan section, rebuilt deliberately | `projectionlab_update_plan_section` | `planIdentifier`, `section`, complete `sectionData`, plus `expectedPlanVersion` from the dry run |
 | Replace a whole data area (rare) | `projectionlab_restore_plans`, `projectionlab_restore_current_finances`, `projectionlab_restore_settings` | `plans`, `currentFinances`, `settings`: the complete replacement |
 | Undo a confirmed change | `projectionlab_rollback` | exactly one of `snapshotId`, `nBack`, `beforeTime` |
 
-New items other than plan income and expenses are created in ProjectionLab,
-not here: no tool adds a Current Finances account, debt or real asset, or a
-plan account, asset, milestone or priority. Give the user the screen and click
+New items other than plan income, expenses and custom milestones are created in
+ProjectionLab, not here: no tool adds a Current Finances account, debt or real
+asset, or a plan account, asset or priority. Give the user the screen and click
 path from `projectionlab_find_in_app`, and once the item exists, change it
 with the tools above.
 
@@ -676,6 +775,8 @@ exactly one of the patch inputs.
 
 Milestones: ProjectionLab always keeps a Retirement and a Life Expectancy
 milestone and disables deleting them in the app, so never remove either one.
+`projectionlab_remove_plan_event` removes a custom milestone only when it is
+`removable: true` and nothing references it; built-in milestones are refused.
 `projectionlab_update_plan_section` replaces the whole `milestones` array, so
 send both of them back in it. Its `sectionData` must also match the section's
 current container shape - an array for milestones, an object with an `events`
@@ -683,9 +784,12 @@ array for event sections, an object for `variables`, `montecarlo` and
 `withdrawalStrategy` - or it is refused with `INVALID_INPUT`, dry runs
 included.
 
-`projectionlab_add_plan_event` builds the item from ProjectionLab's own
-template for its type; the dry run's `summary` lists the template values it
-applies, marked "(default)", so the user can see them before confirming.
+`projectionlab_add_plan_event` builds an income or expense item from
+ProjectionLab's own template for its type; the dry run's `summary` lists the
+template values it applies, marked "(default)", so the user can see them before
+confirming. In the `milestones` section it creates a custom milestone from
+`name` and `milestoneCriteria` (1-5 criteria), always marking it `removable:
+true`; it cannot create the built-in Retirement or Life Expectancy milestones.
 
 Flexible Spending rules (Optimize > Flexible Spending) are
 `variables.flexSpending.points`, an array of `{ x, y }`: x is the market

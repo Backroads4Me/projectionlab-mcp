@@ -78,7 +78,15 @@ export const APP_SCREENS: readonly AppScreen[] = [
       "Details, Plan, History and Settings. The top bar has Milestones, Display Options, " +
       "History and Events.",
     data: ["currentFinances.accounts"],
-    help: [`${HELP}plugins`],
+    help: [
+      `${HELP}plugins`,
+      `${HELP}update-account-balances`,
+      `${HELP}add-an-account`,
+      `${HELP}add-property-or-an-asset-you-own`,
+      `${HELP}add-a-loan-or-other-debt`,
+      `${HELP}when-you-can-use-each-account`,
+      `${HELP}early-withdrawal-penalty`,
+    ],
     aliases: ["Current Finances", "Today", "Debts", "Unsecured Debts", "Balance Sheet", "accounts"],
     locationNames: ["Net Worth > account or asset"],
     evidence: "observed",
@@ -93,6 +101,10 @@ export const APP_SCREENS: readonly AppScreen[] = [
       "Past balances by account and date, with add, import, export and clear. The Net " +
       "Worth chart plots them as Actual Progress.",
     data: ["accountHistory"],
+    help: [
+      `${HELP}add-or-correct-past-balances`,
+      `${HELP}import-or-export-balance-history`,
+    ],
     aliases: ["Progress", "Actual Progress", "past balances", "account history"],
     evidence: "observed",
   },
@@ -104,6 +116,7 @@ export const APP_SCREENS: readonly AppScreen[] = [
     route: "/household",
     holds: "The people in the plan: first name, birth year and life expectancy, for you and a partner.",
     data: ["currentFinances.household"],
+    help: [`${HELP}add-someone-to-your-household`],
     aliases: ["About You", "partner", "spouse", "birth year", "life expectancy"],
     locationNames: ["Profile menu > Household"],
     evidence: "observed",
@@ -121,7 +134,15 @@ export const APP_SCREENS: readonly AppScreen[] = [
       "Compare or Target, Tax Bracket, Capital Gains Bracket, Avoid NIIT, Avoid IRMAA " +
       "Surcharges, Preserve ACA Subsidies, Time Range).",
     data: ["variables", "withdrawalStrategy"],
-    help: [`${HELP}textbook-withdrawals`, `${HELP}medicare-premium-change`],
+    help: [
+      `${HELP}textbook-withdrawals`,
+      `${HELP}medicare-premium-change`,
+      `${HELP}set-up-a-tax-strategy`,
+      `${HELP}compare-tax-strategies`,
+      `${HELP}set-up-gain-harvesting`,
+      `${HELP}set-up-withdrawal-shielding`,
+      `${HELP}withdrawal-order`,
+    ],
     aliases: [
       "plan chart",
       "Estate Settings",
@@ -143,8 +164,11 @@ export const APP_SCREENS: readonly AppScreen[] = [
     data: ["accounts"],
     help: [
       `${HELP}roth-conversion`,
+      `${HELP}schedule-a-manual-roth-conversion`,
       `${HELP}set-account-growth-dividends-and-fees`,
       `${HELP}dividends-and-bonds`,
+      `${HELP}plan-required-withdrawals`,
+      `${HELP}plan-with-an-inherited-ira`,
     ],
     aliases: ["plan accounts", "account overrides", "growth rate", "Roth conversions", "RMD"],
     evidence: "observed",
@@ -157,7 +181,7 @@ export const APP_SCREENS: readonly AppScreen[] = [
     route: "/plan/milestones",
     holds: "Milestones such as retirement and life expectancy, with the criteria that trigger them.",
     data: ["milestones"],
-    help: [`${HELP}manage-milestones`],
+    help: [`${HELP}manage-milestones`, `${HELP}use-life-map`],
     aliases: ["retirement age", "life events"],
     evidence: "observed",
   },
@@ -169,6 +193,14 @@ export const APP_SCREENS: readonly AppScreen[] = [
     route: "/plan/income",
     holds: "Income events: salary, Social Security, pensions and other income, with Change Over Time.",
     data: ["income"],
+    help: [
+      `${HELP}add-income-to-your-plan`,
+      `${HELP}retirement-contributions`,
+      `${HELP}social-security`,
+      `${HELP}add-pension-or-annuity-income`,
+      `${HELP}model-self-employment-income`,
+      `${HELP}rsu-grants`,
+    ],
     aliases: ["salary", "Social Security", "pension"],
     locationNames: ["Plan > income event"],
     evidence: "observed",
@@ -181,6 +213,15 @@ export const APP_SCREENS: readonly AppScreen[] = [
     route: "/plan/expenses",
     holds: "Expense events, with Pay From, Flexibility, Change Over Time and More Options.",
     data: ["expenses"],
+    help: [
+      `${HELP}adding-expenses-to-your-plan`,
+      `${HELP}plan-for-aca-marketplace-coverage`,
+      `${HELP}medicare-costs`,
+      `${HELP}plan-charitable-giving-during-your-lifetime`,
+      `${HELP}flex-spending`,
+      `${HELP}change-an-amount-over-time`,
+      `${HELP}future-amounts`,
+    ],
     aliases: ["spending", "healthcare", "Medicare"],
     locationNames: ["Plan > expense event"],
     evidence: "observed",
@@ -195,6 +236,12 @@ export const APP_SCREENS: readonly AppScreen[] = [
       "Homes, vehicles and other real assets in this plan: Purchase, Financing, Usage, " +
       "Taxes, Expenses, Sale and Recurrence.",
     data: ["assets"],
+    help: [
+      `${HELP}plan-a-home-or-property-purchase`,
+      `${HELP}plan-a-property-sale`,
+      `${HELP}rental-property`,
+      `${HELP}recurring-purchases`,
+    ],
     aliases: ["home", "house", "mortgage", "vehicle", "rental property"],
     locationNames: ["Plan > real asset"],
     evidence: "observed",
@@ -209,7 +256,14 @@ export const APP_SCREENS: readonly AppScreen[] = [
       "Where surplus income goes: savings goals, contributions, extra debt payments and " +
       "transfers, in order, with Always Fund goals paid first.",
     data: ["priorities"],
-    help: [`${HELP}plan-your-savings-with-flows`],
+    help: [
+      `${HELP}plan-your-savings-with-flows`,
+      `${HELP}build-a-cash-reserve-or-emergency-fund`,
+      `${HELP}extra-debt-payments`,
+      `${HELP}backdoor-roth`,
+      `${HELP}model-mega-backdoor-roth`,
+      `${HELP}account-transfers`,
+    ],
     aliases: ["Priorities", "cash flow priorities", "contributions", "Always Fund"],
     evidence: "observed",
   },
@@ -231,6 +285,12 @@ export const APP_SCREENS: readonly AppScreen[] = [
     clickPath: "Not seen in the app; the plan switcher sits at the bottom of the sidebar",
     route: "/plans",
     holds: "Every plan, with rename, clone, delete, icon, notes and rearranging.",
+    help: [
+      `${HELP}create-new-plan`,
+      `${HELP}set-a-main-plan`,
+      `${HELP}set-custom-starting-conditions-for-a-plan`,
+      `${HELP}fixed-date-plans`,
+    ],
     aliases: ["plan manager", "switch plan"],
     evidence: "bundle",
   },
@@ -257,6 +317,7 @@ export const APP_SCREENS: readonly AppScreen[] = [
     data: ["montecarlo"],
     help: [
       `${HELP}plan-vs-chance-of-success`,
+      `${HELP}run-chance-of-success`,
       `${HELP}set-account-growth-dividends-and-fees`,
     ],
     aliases: ["Monte Carlo", "success rate", "simulation"],
@@ -271,6 +332,7 @@ export const APP_SCREENS: readonly AppScreen[] = [
     holds:
       "Income, deductions, credits and tax by year at the federal, state and local levels, " +
       "with the effective tax rate; computed by the app.",
+    help: [`${HELP}tax-analytics`, `${HELP}tax-withheld-vs-tax-owed`],
     aliases: ["taxes", "effective tax rate", "tax brackets"],
     evidence: "observed",
   },
@@ -282,6 +344,12 @@ export const APP_SCREENS: readonly AppScreen[] = [
     route: "/optimize/tax-strategy",
     holds: "Runs the strategy optimizer, shows the top strategy against the current plan, and applies it.",
     data: ["variables"],
+    help: [
+      `${HELP}set-up-a-tax-strategy`,
+      `${HELP}compare-tax-strategies`,
+      `${HELP}use-strategy-optimizer`,
+      `${HELP}roth-conversion`,
+    ],
     aliases: ["optimizer", "Optimize"],
     evidence: "observed",
   },
@@ -293,7 +361,11 @@ export const APP_SCREENS: readonly AppScreen[] = [
     route: "/optimize/drawdown",
     holds: "Drawdown Order, withdrawal shielding and Textbook Withdrawals.",
     data: ["variables", "withdrawalStrategy"],
-    help: [`${HELP}withdrawal-order`, `${HELP}textbook-withdrawals`],
+    help: [
+      `${HELP}withdrawal-order`,
+      `${HELP}textbook-withdrawals`,
+      `${HELP}set-up-withdrawal-shielding`,
+    ],
     aliases: ["Drawdown", "Drawdown Order", "withdrawal order", "Textbook Withdrawals"],
     evidence: "observed",
   },
@@ -319,6 +391,7 @@ export const APP_SCREENS: readonly AppScreen[] = [
     route: "/optimize/gain-harvesting",
     holds: "Capital gains harvesting up to a bracket target.",
     data: ["variables"],
+    help: [`${HELP}set-up-gain-harvesting`],
     aliases: ["Gain Harvesting Strategy", "capital gains"],
     evidence: "observed",
   },
@@ -330,7 +403,10 @@ export const APP_SCREENS: readonly AppScreen[] = [
     route: "/optimize/roth-conversions",
     holds: "The Roth conversion strategy and the conversions it plans.",
     data: ["variables", "accounts"],
-    help: [`${HELP}roth-conversion`],
+    help: [
+      `${HELP}roth-conversion`,
+      `${HELP}schedule-a-manual-roth-conversion`,
+    ],
     aliases: ["Roth Conversion Strategy", "conversions"],
     evidence: "observed",
   },
@@ -341,6 +417,7 @@ export const APP_SCREENS: readonly AppScreen[] = [
     clickPath: "Not seen in the app; reached from the tax strategy pages, not the sidebar",
     route: "/optimize/comparison",
     holds: "A heatmap comparing strategies against a reference, with Apply Strategy.",
+    help: [`${HELP}compare-tax-strategies`],
     aliases: ["strategy comparison"],
     evidence: "bundle",
   },
@@ -354,6 +431,10 @@ export const APP_SCREENS: readonly AppScreen[] = [
       "Gross and net estate, the estate flow to heirs, and its costs. Its assumptions are " +
       "the plan's Estate Settings.",
     data: ["variables"],
+    help: [
+      `${HELP}set-estate-assumptions-and-heirs`,
+      `${HELP}net-legacy`,
+    ],
     aliases: ["legacy", "Net Legacy", "heirs", "inheritance"],
     evidence: "observed",
   },
@@ -366,6 +447,10 @@ export const APP_SCREENS: readonly AppScreen[] = [
     holds:
       "A chart and year-by-year table. A view picker offers Explore (choose the metrics " +
       "to show), Tables and Plots; a metrics picker sits beside it.",
+    help: [
+      `${HELP}choose-what-your-plan-metrics-include`,
+      `${HELP}how-each-year-is-estimated`,
+    ],
     aliases: ["table", "yearly table", "spreadsheet"],
     evidence: "observed",
   },
@@ -389,6 +474,11 @@ export const APP_SCREENS: readonly AppScreen[] = [
       "COLA modifier, in Fixed or Historical mode.",
     data: ["variables"],
     aliases: ["inflation", "growth rate", "returns", "assumptions"],
+    help: [
+      `${HELP}set-growth-and-inflation-rates`,
+      `${HELP}change-an-amount-over-time`,
+      `${HELP}future-amounts`,
+    ],
     evidence: "observed",
   },
   {
@@ -399,6 +489,7 @@ export const APP_SCREENS: readonly AppScreen[] = [
     route: "/plan/settings/dividends",
     holds: "Stock Dividend Composition (qualified and ordinary) and dividend reinvestment.",
     data: ["variables"],
+    help: [`${HELP}dividends-and-bonds`],
     evidence: "observed",
   },
   {
@@ -427,6 +518,11 @@ export const APP_SCREENS: readonly AppScreen[] = [
       "Bonus Deduction Expiration.",
     data: ["variables"],
     aliases: ["filing status", "withholding", "tax law", "TCJA", "state tax"],
+    help: [
+      `${HELP}set-your-tax-assumptions`,
+      `${HELP}use-a-custom-tax-model`,
+      `${HELP}tax-withheld-vs-tax-owed`,
+    ],
     evidence: "observed",
   },
   {
@@ -436,6 +532,7 @@ export const APP_SCREENS: readonly AppScreen[] = [
     clickPath: "Sidebar > Settings > Metrics",
     route: "/plan/settings/metrics",
     holds: "Plan Metrics and Global Metrics shown on the charts.",
+    help: [`${HELP}choose-what-your-plan-metrics-include`],
     evidence: "observed",
   },
   {
@@ -447,6 +544,7 @@ export const APP_SCREENS: readonly AppScreen[] = [
     holds:
       "Override Year Alignment. By default the plan follows the year alignment in the " +
       "account Settings.",
+    help: [`${HELP}change-year-alignment`],
     aliases: ["year alignment", "calendar year"],
     evidence: "observed",
   },
@@ -460,6 +558,7 @@ export const APP_SCREENS: readonly AppScreen[] = [
       "Account settings: Household, Location, Subscription, Appearance, Authentication, " +
       "Plugins, Data, Early Access, Danger Zone and Other Settings (plans and year " +
       "alignment, display currency and more).",
+    help: [`${HELP}set-a-main-plan`, `${HELP}change-year-alignment`],
     aliases: ["Account Settings", "preferences"],
     evidence: "observed",
   },

@@ -28,6 +28,7 @@ const { registerPlanDataResource } = await import("../dist/resources/planData.js
 const { registerSummaryResource } = await import("../dist/resources/summary.js");
 const { registerGuideResource } = await import("../dist/resources/guide.js");
 const { registerKnowledgeResource } = await import("../dist/resources/knowledge.js");
+const { KNOWLEDGE } = await import("../dist/resources/knowledge.js");
 const { registerPrompts } = await import("../dist/prompts/index.js");
 const { updateCheck } = await import("../dist/updateCheck.js");
 const { VERSION } = await import("../dist/version.js");
@@ -630,4 +631,126 @@ test("the plan report prompt calls the report tool with the plan name", async ()
   assert.ok(match, "the plan-report prompt must call projectionlab_get_plan_report");
   assert.deepEqual(JSON.parse(match[1]), { planIdentifier: planName });
   assert.match(messages[0].content.text, /file:\/\/ link/);
+});
+
+test("analyze-plan and compare-plans start with targeted reads and audits, not whole-plan dumps", async () => {
+  const server = fakeServer();
+  registerPrompts(server, fakeBridge({ plans: [] }));
+  const promptText = async (name, args) =>
+    (await server.prompts.get(name).handler(args)).messages
+      .map((message) => message.content.text)
+      .join("\n");
+
+  const analyze = await promptText("analyze-plan", { planName: "Main" });
+  const analysis = analyze.slice(analyze.indexOf("## Analysis Instructions"));
+  assert.doesNotMatch(analysis, /projectionlab_get_plan\b/);
+  assert.match(analysis, /projectionlab_check_connection/);
+  assert.match(analysis, /projectionlab_audit_plan/);
+  assert.match(analysis, /projectionlab_get_plan_settings/);
+  assert.match(
+    analysis,
+    /projectionlab_get_plan_section calls for milestones, income, expenses, accounts, and priorities/,
+  );
+  assert.match(analysis, /projectionlab_get_projection with groupByPhase: true/);
+
+  const compare = await promptText("compare-plans", { plan1: "A", plan2: "B" });
+  const comparison = compare.slice(compare.indexOf("## Comparison Instructions"));
+  assert.doesNotMatch(comparison, /projectionlab_get_plan\b/);
+  assert.match(comparison, /projectionlab_get_settings_report with comparePlanIdentifier/);
+  assert.match(comparison, /projectionlab_diff with planA and planB/);
+  assert.match(comparison, /projectionlab_audit_plan on each plan/);
+  assert.match(comparison, /projectionlab_get_projection/);
+  assert.match(comparison, /projectionlab_get_chance_of_success/);
+});
+
+test("optimize-tax evaluates the automated conversion strategy before manual schedules", async () => {
+  const server = fakeServer();
+  registerPrompts(server, fakeBridge({ plans: [] }));
+  const optimize = (await server.prompts.get("optimize-tax").handler({ planName: "Main" }))
+    .messages.map((message) => message.content.text)
+    .join("\n");
+  assert.match(optimize, /variables\.rothConversionStrategy/);
+  assert.match(optimize, /variables\.taxStrategy/);
+  assert.match(optimize, /before proposing a brittle manual/);
+  assert.match(optimize, /accounts\.events\[\]\.rothConversions/);
+  assert.match(optimize, /Monte Carlo trial/);
+  assert.match(optimize, /ACA\/IRMAA\/NIIT guardrails/);
+});
+
+test("knowledge adds gotchas, the projection fields cookbook, and planning playbooks", () => {
+  assert.match(KNOWLEDGE, /^## ProjectionLab Modeling Gotchas$/m);
+  assert.match(KNOWLEDGE, /^## projectionlab_get_projection fields cookbook$/m);
+  assert.match(KNOWLEDGE, /^## Planning playbooks$/m);
+
+  for (const text of [
+    /percentage points/,
+    /decimal\s+fractions/,
+    /variables\.taxStrategy\.bracketRate/,
+    /variables\.taxStrategy\.capGainsBracketRate/,
+    /variables\.gainHarvestingStrategy\.capGainsBracketRate/,
+    /documents\.currentFinances\.accounts\[id\]/,
+    /plan\.accounts\.events\[\]\.id/,
+    /fundWithAccounts/,
+    /routeToAccounts/,
+    /offsetAccounts/,
+    /sourceAccountIds/,
+    /amountType: "grow\$"/,
+    /type:\s+"inflation\+", amount: 2/,
+    /today\$/,
+    /future-dollar/,
+    /Monte Carlo trial/,
+    /rothConversions/,
+    /`year`, `age`, `spouseAge`/,
+    /`rollups` \(`totals`,\s+`shortfallYears`,\s+`extremes`\)/,
+    /groupByPhase: true/,
+    /"investableAssets"/,
+    /"effectiveTaxRate"/,
+    /"wr"/,
+    /"savingsRate"/,
+    /"drawdown"/,
+    /"income\.rothConversions"/,
+    /"income\.social-security"/,
+    /"expenses\.health-care"/,
+    /"expenses\.medicare"/,
+    /"subsidies\.acaSubsidies"/,
+    /"subsidies\.acaMagi"/,
+    /"subsidies\.federalPovertyLevelPercent"/,
+    /"taxableIncome\.acaPremiumTaxCredit"/,
+    /"filerVariables\.total\.irmaaMagi"/,
+    /"endingValues"/,
+    /fromYear: Y, toYear: Y/,
+    /Sandbox Experiment Playbook/,
+    /Early-Retirement ACA-to-Medicare Bridge Playbook/,
+    /Survivor \/ Single-Filer Tax Compression Playbook/,
+    /projectionlab_audit_plan/,
+    /projectionlab_update_account_balances/,
+  ]) {
+    assert.match(KNOWLEDGE, text, String(text));
+  }
+});
+
+test("SKILL.md summarizes the gotchas, fields cookbook, playbooks, and new tools", async () => {
+  const { readGuide } = await import("../dist/instructions.js");
+  const guide = readGuide();
+  assert.match(guide, /^### ProjectionLab Modeling Gotchas$/m);
+  assert.match(guide, /^#### `projectionlab_get_projection` fields cookbook$/m);
+  assert.match(guide, /^## Planning playbooks$/m);
+  for (const text of [
+    /Rate-scale split/,
+    /decimal\s+fractions/,
+    /Two account-ID namespaces/,
+    /today\$.*grow\$.*\$/,
+    /Dynamic strategy vs\. manual Roth conversions/,
+    /projectionlab_audit_plan/,
+    /projectionlab_update_account_balances/,
+    /projectionlab_read_export_slice/,
+    /Summary metric totals/,
+    /Category line-item selectors/,
+    /One-year discovery trick/,
+    /Sandbox Experiment Playbook/,
+    /Early-Retirement ACA-to-Medicare Bridge Playbook/,
+    /Survivor \/ Single-Filer Tax Compression Playbook/,
+  ]) {
+    assert.match(guide, text, String(text));
+  }
 });

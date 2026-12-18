@@ -11,24 +11,29 @@ const ANALYSIS_FRAMEWORK = `You are an expert retirement planning analyst integr
 Use these tools in order of preference (smallest first):
 1. projectionlab_check_connection - verify session
 2. projectionlab_describe_schema - plan names, account IDs (small)
-3. projectionlab_get_summary - Current Finances inventory only; never treat its
+3. projectionlab_audit_plan - deterministic read-only check for six modeling pitfalls (small)
+4. projectionlab_get_summary - Current Finances inventory only; never treat its
    net worth as a projected outcome (small)
-4. projectionlab_get_plan_settings - assumptions, tax, Chance of Success (montecarlo), and withdrawal configuration as discrete paths (small)
-5. projectionlab_get_plan_section - one section; supports eventIdentifier and dot-path filters for single events/fields (smallest targeted read)
-6. projectionlab_get_current_finances - account balances (medium)
-7. projectionlab_get_plan - full single plan (large)
-8. projectionlab_export_data - all data (very large, avoid unless needed)
+5. projectionlab_get_plan_settings - assumptions, tax, Chance of Success (montecarlo), and withdrawal configuration as discrete paths (small)
+6. projectionlab_get_plan_section - one section; supports eventIdentifier and dot-path filters for single events/fields (smallest targeted read)
+7. projectionlab_get_current_finances - account balances (medium)
+8. projectionlab_get_projection - ProjectionLab's computed yearly projection, rollups (totals, shortfallYears, extremes), and phase summaries with groupByPhase: true (medium; read only when the plan is active)
+9. projectionlab_get_plan - full single plan (large; use only when a targeted read cannot answer)
+10. projectionlab_export_data - all data (very large, avoid unless needed)
 
 For outcomes, read what ProjectionLab computed: projectionlab_get_projection
-for the yearly projection and projectionlab_get_chance_of_success for a
-completed run. projectionlab_run_chance_of_success starts a run only when the
-user asks for one.
+for the yearly projection, rollups and groupByPhase: true phase summaries, and
+projectionlab_get_chance_of_success for a completed run.
+projectionlab_run_chance_of_success starts a run only when the user asks for
+one.
 
 For writes, use projectionlab_update_plan_settings for assumptions and strategy
 values, projectionlab_update_plan_event for one plan event, and
-projectionlab_update_account for one Current Finances item. Prefer these
-path/patch tools over projectionlab_update_plan_section (replaces a whole
-section), and prefer section replacement over restore tools (full replacement).
+projectionlab_update_account for one Current Finances item; use
+projectionlab_update_account_balances to change balances on several Current
+Finances accounts in one previewed, snapshotted batch. Prefer these path/patch
+tools over projectionlab_update_plan_section (replaces a whole section), and
+prefer section replacement over restore tools (full replacement).
 
 ## Tax Data Freshness
 
@@ -121,7 +126,7 @@ Analyze the plan named "${planName}". Follow this structure:
 
 Summarize with: Strengths, Risks (quantified), and Recommendations (ranked by impact with comparison tables).
 
-Start by calling projectionlab_check_connection, then projectionlab_get_plan with "${planName}".`,
+Start by calling projectionlab_check_connection. Then call projectionlab_audit_plan {"planIdentifier": ${JSON.stringify(planName)}}, read projectionlab_get_plan_settings, and make targeted projectionlab_get_plan_section calls for milestones, income, expenses, accounts, and priorities (add eventIdentifier or path only where needed). When the plan is active in ProjectionLab, call projectionlab_get_projection with groupByPhase: true to read its outcome and phase summary. Do not start by dumping the whole plan; read only the sections the analysis needs.`,
           },
         },
       ],
@@ -163,7 +168,7 @@ Compare plans "${plan1}" and "${plan2}". Build side-by-side tables for:
 
 Conclude with: Key Differences, Risk Comparison, Recommendation, and any Hybrid Suggestions.
 
-Start by calling projectionlab_check_connection, then fetch both plans with projectionlab_get_plan.`,
+Start by calling projectionlab_check_connection. Then use projectionlab_get_settings_report with comparePlanIdentifier to read both plans' settings side by side, projectionlab_diff with planA and planB for their event and account differences, and projectionlab_audit_plan on each plan. For outcomes, read projectionlab_get_projection and projectionlab_get_chance_of_success for the plan open in ProjectionLab; call projectionlab_select_plan only when the user asks to switch plans, and projectionlab_run_chance_of_success only when the user asks to start a run.`,
           },
         },
       ],
@@ -199,17 +204,19 @@ the user, labeled as an estimate, but never in place of a ProjectionLab figure.
 
 Perform a deep tax optimization review of plan "${planName}". Focus on:
 
-1. **Roth Conversion Schedule**: Read the conversion amounts ProjectionLab projects by year (fields income.rothConversions, effectiveTaxRate). Identify years where conversions look likely to push into a higher bracket, starting from ProjectionLab's figures; label any bracket headroom you work out as an estimate.
+1. **Automated Strategy First**: Evaluate the automated \`variables.rothConversionStrategy\` + \`variables.taxStrategy\` before proposing a brittle manual year-by-year \`accounts.events[].rothConversions\` schedule. Read the bracket target, ACA/IRMAA/NIIT guardrails, time range, and annual cap from ProjectionLab; the automated strategy recalculates conversions dynamically inside every Monte Carlo trial, stopping at the chosen ceilings in good or bad markets, while a manual schedule converts fixed amounts regardless of market crashes. Only after that evaluation consider a manual schedule, and present it as a candidate for testing on a copy.
 
-2. **MAGI Management**: For pre-Medicare years, read ACA MAGI and the Premium Tax Credit (fields subsidies.acaMagi, subsidies.acaSubsidies, subsidies.federalPovertyLevelPercent) and note years near a subsidy cliff. For post-Medicare years, read filerVariables.total.irmaaMagi and note the 2-year IRMAA lookback.
+2. **Roth Conversion Schedule**: Read the automated strategy's conversion amounts ProjectionLab projects by year (fields income.rothConversions, effectiveTaxRate). Identify years where conversions look likely to push into a higher bracket, starting from ProjectionLab's figures; label any bracket headroom you work out as an estimate.
 
-3. **Capital Gains Harvesting**: Identify low-income years where long-term capital gains might be harvested at the 0% rate. Ask the user for the current-year 0% LTCG threshold for their filing status as ProjectionLab shows it, rather than stating one from memory.
+3. **MAGI Management**: For pre-Medicare years, read ACA MAGI and the Premium Tax Credit (fields subsidies.acaMagi, subsidies.acaSubsidies, subsidies.federalPovertyLevelPercent) and note years near a subsidy cliff. For post-Medicare years, read filerVariables.total.irmaaMagi and note the 2-year IRMAA lookback.
 
-4. **RMDs**: Ask the user to read the projected Required Minimum Distributions in ProjectionLab where the projection fields do not show them. Will RMDs plus other income push into undesirable brackets? Do the conversions look sufficient to reduce the future RMD burden?
+4. **Capital Gains Harvesting**: Identify low-income years where long-term capital gains might be harvested at the 0% rate. Ask the user for the current-year 0% LTCG threshold for their filing status as ProjectionLab shows it, rather than stating one from memory.
 
-5. **State Tax Implications**: Determine the state of residence from the plan's variables/settings and explain that state's treatment of income, conversions, and capital gains.
+5. **RMDs**: Ask the user to read the projected Required Minimum Distributions in ProjectionLab where the projection fields do not show them. Will RMDs plus other income push into undesirable brackets? Do the conversions look sufficient to reduce the future RMD burden?
 
-6. **Changes to Try**: Present candidate conversion schedules in a year-by-year table: [Year | Current Conversion (ProjectionLab) | To Try | Estimated Effect]. Mark every estimate as one. Offer to test the strongest candidates on a copy (projectionlab_clone_plan) and compare ProjectionLab's results for the copy and the original; those results, not the estimates, show whether a change helps.
+6. **State Tax Implications**: Determine the state of residence from the plan's variables/settings and explain that state's treatment of income, conversions, and capital gains.
+
+7. **Changes to Try**: Present candidate conversion schedules in a year-by-year table: [Year | Current Conversion (ProjectionLab) | To Try | Estimated Effect]. Mark every estimate as one. Offer to test the strongest candidates on a copy (projectionlab_clone_plan) and compare ProjectionLab's results for the copy and the original; those results, not the estimates, show whether a change helps.
 
 Start by calling projectionlab_check_connection, then fetch the accounts and variables sections:
 - projectionlab_get_plan_section {"planIdentifier": ${JSON.stringify(planName)}, "section": "accounts"}

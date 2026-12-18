@@ -118,6 +118,11 @@ function render(head: string, lines: readonly string[], tail?: string): string {
   return [head, ...body, ...(tail ? [tail] : [])].join("\n");
 }
 
+/** "income item", "expenses item", or "milestone" for an event summary. */
+function eventItemNoun(section: string): string {
+  return section === "milestones" ? "milestone" : `${sectionTitle(section).toLowerCase()} item`;
+}
+
 const NO_CHANGE = "Nothing changes: every supplied value already matches.";
 const BACKUP = "A backup is taken first, so this can be undone.";
 
@@ -185,6 +190,45 @@ function timingText(
   return isPlainObject(value) && value.type === "keyword" ? words(label).toLowerCase() : label;
 }
 
+/** One milestone criterion in words: "age 18", "2032-01-01", "net worth
+ * $1,000,000 (today's dollars)", or "2 years after Retirement". */
+function milestoneCriterionText(
+  value: unknown,
+  milestones: ReadonlyMap<string, string>,
+): string {
+  if (!isPlainObject(value)) return "not set";
+  const criterion = value;
+  const target = criterion.value;
+  switch (criterion.type) {
+    case "year":
+    case "date":
+      return typeof target === "string" ? target : "not set";
+    case "age": {
+      const age = formatValue(criterion.years, undefined);
+      return criterion.owner === "spouse" ? `spouse age ${age}` : `age ${age}`;
+    }
+    case "netWorth":
+    case "totalDebt": {
+      const what = criterion.type === "netWorth" ? "net worth" : "total debt";
+      const basis = criterion.valueType === "$" ? "future dollars" : "today's dollars";
+      return `${what} ${formatValue(target, "dollars")} (${basis})`;
+    }
+    case "milestone": {
+      const name = milestones.get(String(target)) ?? String(target ?? "");
+      if (typeof criterion.modifier === "number") {
+        const years = Math.abs(criterion.modifier);
+        const relation = criterion.modifier >= 0 ? "after" : "before";
+        return `${years} year${years === 1 ? "" : "s"} ${relation} ${quoted(name)}`;
+      }
+      return criterion.modifier === undefined
+        ? quoted(name)
+        : `${quoted(name)} (${String(criterion.modifier)})`;
+    }
+    default:
+      return valueText(target, "criteria", undefined, undefined);
+  }
+}
+
 export function planEventChangeSummary(input: {
   planName: unknown;
   section: string;
@@ -234,6 +278,8 @@ export function planEventAddSummary(input: {
   /** Path-addressed values the type's template supplies, shown as
    * "Label: value (default)". */
   defaults?: Record<string, unknown>;
+  /** Milestone criteria in words; milestones carry no start or end. */
+  criteria?: readonly unknown[];
   timing: {
     start: unknown;
     end: unknown;
@@ -241,6 +287,11 @@ export function planEventAddSummary(input: {
   };
 }): string {
   const lines = [`Type: ${input.typeTitle}`];
+  if (input.section === "milestones") {
+    for (const [i, criterion] of (input.criteria ?? []).entries()) {
+      lines.push(`Criterion ${i + 1}: ${milestoneCriterionText(criterion, input.timing.milestones)}`);
+    }
+  }
   const line = (path: string, value: unknown, suffix: string) => {
     const field = matchDataModelField(input.section, path);
     const label = field?.uiLabel ?? pathWords(path);
@@ -251,13 +302,13 @@ export function planEventAddSummary(input: {
     );
   };
   for (const [path, value] of Object.entries(input.fields)) line(path, value, "");
-  for (const [field, label] of TIMING_FIELDS) {
+  for (const [field, label] of input.section === "milestones" ? [] : TIMING_FIELDS) {
     const text = timingText(input.timing[field as "start" | "end"], input.timing.milestones);
     if (text !== undefined) lines.push(`${label}: ${text}`);
   }
   for (const [path, value] of Object.entries(input.defaults ?? {})) line(path, value, " (default)");
   return render(
-    `Plan ${quoted(input.planName)}, add ${sectionTitle(input.section).toLowerCase()} item ${quoted(input.eventName)}:`,
+    `Plan ${quoted(input.planName)}, add ${eventItemNoun(input.section)} ${quoted(input.eventName)}:`,
     lines,
     BACKUP,
   );
@@ -269,7 +320,7 @@ export function planEventRemoveSummary(input: {
   eventName: string;
 }): string {
   return [
-    `Plan ${quoted(input.planName)}: remove ${sectionTitle(input.section).toLowerCase()} item ${quoted(input.eventName)}.`,
+    `Plan ${quoted(input.planName)}: remove ${eventItemNoun(input.section)} ${quoted(input.eventName)}.`,
     BACKUP,
   ].join("\n");
 }

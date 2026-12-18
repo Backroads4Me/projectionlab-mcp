@@ -24,6 +24,15 @@ export const ADDABLE_EVENT_SECTIONS = ["income", "expenses"] as const;
 
 export type AddableEventSection = (typeof ADDABLE_EVENT_SECTIONS)[number];
 
+/** The sections the add/remove event tools address. Milestones use their own
+ * shape rather than a type template (see `newCustomMilestone`). */
+export const EVENT_TOOL_SECTIONS = [...ADDABLE_EVENT_SECTIONS, "milestones"] as const;
+
+export type EventToolSection = (typeof EVENT_TOOL_SECTIONS)[number];
+
+/** Labels accepted as `type` when adding a custom milestone. */
+export const MILESTONE_TYPES = ["milestone", "custom"] as const;
+
 export interface PlanEventTemplate {
   /** The type's title in ProjectionLab, used as the new event's name. */
   title: string;
@@ -203,5 +212,27 @@ export function newPlanEvent(
     type,
     id,
     name: template.title,
+  };
+}
+
+/**
+ * A custom milestone in the shape ProjectionLab 5 stores: the fields its own
+ * milestone cards carry, with `removable: true` so the app lets the user (and
+ * this server) delete it again. `criteria` has already been normalized to the
+ * v5 criteria shape, including resolving `milestone` references to ids.
+ */
+export function newCustomMilestone(input: {
+  name: string;
+  criteria: readonly unknown[];
+  id?: string;
+}): PlanObj {
+  return {
+    id: input.id ?? randomUUID(),
+    name: input.name,
+    icon: "mdi-flag",
+    color: "blue-lighten-1",
+    removable: true,
+    version: "0.2",
+    criteria: structuredClone(input.criteria),
   };
 }

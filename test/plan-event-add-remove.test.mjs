@@ -300,3 +300,154 @@ test("the add dry run summary lists the type's defaults the caller left alone", 
   assert.match(body.summary, /Recurrence: .*\(default\)/);
   assert.doesNotMatch(body.summary, /Icon/i);
 });
+
+test("add builds a custom milestone in the v5 shape from all criterion kinds", async () => {
+  const { add, actions } = setup();
+  const { body } = await add({
+    section: "milestones",
+    type: "milestone",
+    name: "College",
+    milestoneCriteria: [
+      { type: "age", years: 18, owner: "me" },
+      { type: "year", value: "2032-01-01" },
+      { type: "date", value: "2032-06-01" },
+      { type: "netWorth", value: 1_000_000 },
+      { type: "milestone", value: "retirement", modifier: 5 },
+    ],
+  });
+  assert.equal(body.dryRun, true);
+  assert.equal(body.section, "milestones");
+  assert.equal(body.event.name, "College");
+  assert.equal(body.event.removable, true);
+  assert.equal(body.event.icon, "mdi-flag");
+  assert.equal(body.event.color, "blue-lighten-1");
+  assert.equal(body.event.version, "0.2");
+  assert.equal(body.event.criteria.length, 5);
+  assert.deepEqual(body.event.criteria, [
+    { type: "age", years: 18, owner: "me" },
+    { type: "year", value: "2032-01-01" },
+    { type: "date", value: "2032-06-01" },
+    { type: "netWorth", value: 1_000_000, valueType: "today$" },
+    { type: "milestone", value: "retirement", modifier: 5 },
+  ]);
+  assert.match(body.summary, /add milestone "College"/);
+  assert.match(body.summary, /18/);
+  assert.match(body.summary, /1,000,000/);
+  assert.deepEqual(actions, []);
+});
+
+test("a custom milestone can be referenced, then removed only after the reference is gone", async () => {
+  const { add, remove, actions, state } = setup();
+  const added = await add({
+    section: "milestones",
+    type: "custom",
+    name: "College",
+    milestoneCriteria: [{ type: "year", value: "2032-01-01" }],
+    confirm: true,
+  });
+  assert.equal(added.body.success, true, JSON.stringify(added.body));
+  assert.equal(added.body.verified, true);
+  const milestoneId = state().plans[0].milestones.at(-1).id;
+  assert.match(milestoneId, UUID_V4);
+
+  const expense = await add({
+    section: "expenses",
+    type: "vacation",
+    name: "College Tuition",
+    amount: 30_000,
+    start: { milestone: "College" },
+    confirm: true,
+  });
+  assert.equal(expense.body.success, true, JSON.stringify(expense.body));
+  assert.equal(state().plans[0].expenses.events.at(-1).start.value, milestoneId);
+
+  const refused = await remove({ section: "milestones", eventIdentifier: "College" });
+  assert.equal(refused.result.isError, true);
+  assert.match(refused.result.content[0].text, /refers to it at expenses\.events/);
+
+  const removedExpense = await remove({
+    section: "expenses",
+    eventIdentifier: "College Tuition",
+    confirm: true,
+  });
+  assert.equal(removedExpense.body.success, true, JSON.stringify(removedExpense.body));
+
+  const removedMilestone = await remove({
+    section: "milestones",
+    eventIdentifier: "College",
+    confirm: true,
+  });
+  assert.equal(removedMilestone.body.success, true, JSON.stringify(removedMilestone.body));
+  assert.match(removedMilestone.body.summary, /remove milestone "College"/);
+  assert.equal(state().plans[0].milestones.length, 2);
+  assert.notEqual(state().plans[0].milestones[1].id, milestoneId);
+  assert.deepEqual(actions.slice(-2), ["snapshot:removePlanEvent", "restore"]);
+});
+
+test("built-in milestones are never removable, while a removable: true one is", async () => {
+  const { remove, state } = setup();
+  const refused = await remove({ section: "milestones", eventIdentifier: "Retirement" });
+  assert.equal(refused.result.isError, true);
+  assert.match(refused.result.content[0].text, /built-in milestones/);
+  state().plans[0].milestones.push({ id: "ms-grad", name: "Graduation", removable: true });
+  const dry = await remove({ section: "milestones", eventIdentifier: "ms-grad" });
+  assert.equal(dry.body.dryRun, true, JSON.stringify(dry.body));
+  assert.match(dry.body.summary, /remove milestone "Graduation"/);
+});
+
+test("milestone input rules: name and criteria required, amount/timing refused, criteria only for milestones", async () => {
+  const { add, actions } = setup();
+  const cases = [
+    [{ section: "milestones", type: "milestone", milestoneCriteria: [{ type: "year", value: "2032-01-01" }] }, /needs a name/],
+    [{ section: "milestones", type: "milestone", name: "College" }, /needs criteria/],
+    [
+      {
+        section: "milestones",
+        type: "milestone",
+        name: "College",
+        milestoneCriteria: [{ type: "year", value: "2032-01-01" }],
+        amount: 1,
+        start: { year: 2030 },
+        end: { keyword: "endOfPlan" },
+      },
+      /does not take amount, start, end/,
+    ],
+    [{ section: "milestones", type: "retirement", name: "College", milestoneCriteria: [{ type: "year", value: "2032-01-01" }] }, /must be .*milestone.* or .*custom/],
+    [{ section: "expenses", type: "pets", milestoneCriteria: [{ type: "year", value: "2032-01-01" }] }, /applies only when section is milestones/],
+    [
+      {
+        section: "milestones",
+        type: "milestone",
+        name: "College",
+        milestoneCriteria: [{ type: "year", value: "2032-01-01" }],
+        pathChanges: { criteria: [] },
+      },
+      /milestoneCriteria input/,
+    ],
+    [
+      {
+        section: "milestones",
+        type: "milestone",
+        name: "College",
+        milestoneCriteria: [{ type: "year", value: "2032-01-01" }],
+        pathChanges: { removable: false },
+      },
+      /always created removable/,
+    ],
+    [
+      {
+        section: "milestones",
+        type: "milestone",
+        name: "College",
+        milestoneCriteria: [{ type: "milestone", value: "Moon Landing" }],
+      },
+      /No milestone matching/,
+    ],
+  ];
+  for (const [args, pattern] of cases) {
+    const { result } = await add(args);
+    assert.equal(result.isError, true, JSON.stringify(args));
+    assert.match(result.content[0].text, pattern, JSON.stringify(args));
+  }
+  assert.deepEqual(actions, []);
+});

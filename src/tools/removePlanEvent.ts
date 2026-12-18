@@ -18,7 +18,7 @@ import {
 import { exportSections } from "../layout.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { planEventRemoveSummary } from "../changeSummary.js";
-import { ADDABLE_EVENT_SECTIONS } from "../planEventTemplates.js";
+import { EVENT_TOOL_SECTIONS } from "../planEventTemplates.js";
 
 /**
  * Why ProjectionLab would not let this event be deleted, or undefined when it
@@ -30,6 +30,9 @@ import { ADDABLE_EVENT_SECTIONS } from "../planEventTemplates.js";
 function removalRefusal(section: string, event: PlanObj): string | undefined {
   if (event.generated === true) {
     return "ProjectionLab generates this item and keeps it in the plan";
+  }
+  if (section === "milestones" && event.removable !== true) {
+    return "ProjectionLab keeps built-in milestones and marks only custom ones removable";
   }
   const meta = event._meta;
   if (meta && typeof meta === "object" && (meta as PlanObj).deletion === "locked") {
@@ -88,9 +91,10 @@ export function registerRemovePlanEventTool(
     {
       title: "Remove Plan Event",
       description:
-        "Removes ONE income or expense item from ONE plan. Refuses items ProjectionLab " +
+        "Removes ONE income, expense, or custom milestone item from ONE plan. Refuses items ProjectionLab " +
         "would not let you delete (generated or locked items, and debt payments tied to a " +
-        "Current Finances debt) and items another part of the plan refers to by id. " +
+        "Current Finances debt), built-in milestones without removable: true, and items another " +
+        "part of the plan refers to by id. " +
         "When confirm is false (default), returns a dry run naming the item. " +
         "When confirm is true, auto-snapshots all plans, removes the item, and verifies; " +
         "projectionlab_rollback restores it.",
@@ -103,8 +107,8 @@ export function registerRemovePlanEventTool(
             "Plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID",
           ),
         section: z
-          .enum(ADDABLE_EVENT_SECTIONS)
-          .describe("Which section the item is in: income or expenses"),
+          .enum(EVENT_TOOL_SECTIONS)
+          .describe("Which section the item is in: income, expenses, or milestones"),
         eventIdentifier: z
           .string()
           .trim()

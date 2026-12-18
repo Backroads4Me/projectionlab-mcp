@@ -35,11 +35,15 @@ import { planEventAddSummary } from "../changeSummary.js";
 import { applyEventPathChanges, eventWriteRefusal } from "../eventFields.js";
 import {
   ADDABLE_EVENT_SECTIONS,
+  EVENT_TOOL_SECTIONS,
+  MILESTONE_TYPES,
   PLAN_EVENT_TEMPLATES,
   UNSUPPORTED_EVENT_TYPES,
   addableEventTypes,
+  newCustomMilestone,
   newPlanEvent,
   type AddableEventSection,
+  type EventToolSection,
 } from "../planEventTemplates.js";
 
 const EVENT_FIELD_CONTEXT = {
@@ -77,6 +81,48 @@ type TimingInput =
   | { year: number }
   | { milestone: string }
   | { keyword: string };
+
+const milestoneCriterionSchema = z.union([
+  z
+    .object({ type: z.literal("year"), value: z.string().regex(/^\d{4}-01-01$/) })
+    .strict(),
+  z
+    .object({ type: z.literal("date"), value: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
+    .strict(),
+  z
+    .object({
+      type: z.literal("age"),
+      years: z.number().int().min(0).max(130),
+      owner: z.enum(["me", "spouse"]).optional(),
+      precision: z.literal("yearly").optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("milestone"),
+      value: z.string().trim().min(1),
+      modifier: z.union([z.number().int(), z.enum(["include", "exclude"])]).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(["netWorth", "totalDebt"]),
+      value: z.number().finite().min(0),
+      valueType: z.enum(["today$", "$"]).default("today$"),
+    })
+    .strict(),
+]);
+
+const milestoneCriteriaSchema = z
+  .array(milestoneCriterionSchema)
+  .min(1)
+  .max(5)
+  .describe(
+    "Required for section milestones. One or more criteria (at most five): year as { type: 'year', value: '2035-01-01' }; " +
+      "date as { type: 'date', value: '2035-06-01' }; age as { type: 'age', years: 65, owner?: 'me'|'spouse', precision?: 'yearly' }; " +
+      "a milestone reference as { type: 'milestone', value: '<milestone name or id>', modifier?: number|'include'|'exclude' }; " +
+      "or a balance target as { type: 'netWorth'|'totalDebt', value: 1000000, valueType?: 'today$'|'$' }.",
+  );
 
 /** The milestone id `identifier` names: an exact id, else one milestone whose
  * name matches without regard to case. */
@@ -134,7 +180,52 @@ function timingValue(
     : { type: "keyword", value: input.keyword, modifier: "include" };
 }
 
-function assertSupportedType(section: AddableEventSection, type: string): void {
+/**
+ * A milestone criterion in ProjectionLab's stored shape: age criteria carry
+ * `years` (not `value`), and a milestone reference is resolved to an id. The
+ * `valueType` default keeps a balance criterion explicit, as the app stores it.
+ */
+function normalizeMilestoneCriteria(
+  criteria: readonly z.infer<typeof milestoneCriterionSchema>[],
+  milestones: ReadonlyMap<string, string>,
+  planName: unknown,
+): PlanObj[] {
+  return criteria.map((criterion) => {
+    if (criterion.type === "age") {
+      return {
+        type: "age",
+        years: criterion.years,
+        ...(criterion.owner !== undefined ? { owner: criterion.owner } : {}),
+        ...(criterion.precision !== undefined ? { precision: criterion.precision } : {}),
+      };
+    }
+    if (criterion.type === "milestone") {
+      return {
+        type: "milestone",
+        value: resolveMilestoneId(milestones, criterion.value, planName),
+        ...(criterion.modifier !== undefined ? { modifier: criterion.modifier } : {}),
+      };
+    }
+    if (criterion.type === "netWorth" || criterion.type === "totalDebt") {
+      return {
+        type: criterion.type,
+        value: criterion.value,
+        valueType: criterion.valueType ?? "today$",
+      };
+    }
+    return { type: criterion.type, value: criterion.value };
+  });
+}
+
+function assertSupportedType(section: EventToolSection, type: string): void {
+  if (section === "milestones") {
+    if ((MILESTONE_TYPES as readonly string[]).includes(type)) return;
+    throw new ProjectionLabError(
+      "INVALID_INPUT",
+      `A milestone type must be "milestone" or "custom", not "${type}"`,
+      'Pass type "milestone" (or "custom") together with milestoneCriteria.',
+    );
+  }
   if (Object.hasOwn(PLAN_EVENT_TEMPLATES[section], type)) return;
   const reason = Object.hasOwn(UNSUPPORTED_EVENT_TYPES[section], type)
     ? UNSUPPORTED_EVENT_TYPES[section][type]
@@ -162,7 +253,10 @@ function templateDefaults(event: PlanObj, set: Record<string, unknown>): Record<
   return defaults;
 }
 
-function assertAllowedPaths(pathChanges: Record<string, unknown>): void {
+function assertAllowedPaths(
+  pathChanges: Record<string, unknown>,
+  section: EventToolSection,
+): void {
   for (const [path, value] of Object.entries(pathChanges)) {
     assertNotSwitchedOffPath(path);
     const nestedOff = changedSwitchedOffPaths(undefined, value, path);
@@ -189,11 +283,28 @@ function assertAllowedPaths(pathChanges: Record<string, unknown>): void {
         `Pass ${root} directly`,
       );
     }
+    if (section === "milestones" && root === "criteria") {
+      throw new ProjectionLabError(
+        "INVALID_INPUT",
+        'Set a milestone\'s criteria with the milestoneCriteria input, not pathChanges',
+        "Pass milestoneCriteria as an array of criteria objects",
+      );
+    }
+    if (section === "milestones" && root === "removable") {
+      throw new ProjectionLabError(
+        "INVALID_INPUT",
+        "A custom milestone is always created removable",
+        "The tool sets removable: true so it can be undone later",
+      );
+    }
   }
 }
 
 /** Rebuild a section with one event appended, keeping its container shape. */
-function appendEvent(sectionData: unknown, event: PlanObj): unknown {
+function appendEvent(section: EventToolSection, sectionData: unknown, event: PlanObj): unknown {
+  if (section === "milestones") {
+    return Array.isArray(sectionData) ? [...sectionData, event] : [event];
+  }
   if (Array.isArray(sectionData)) return [...sectionData, event];
   if (sectionData && typeof sectionData === "object") {
     const obj = sectionData as PlanObj;
@@ -212,13 +323,15 @@ export function registerAddPlanEventTool(
     {
       title: "Add Plan Event",
       description:
-        "Adds ONE new income or expense item to ONE plan, built from ProjectionLab's own " +
+        "Adds ONE new income, expense, or custom milestone item to ONE plan, built from ProjectionLab's own " +
         "defaults for the chosen type, the way the app's Add button builds one. " +
         "Set name, amount, start and end directly; other fields of the type (such as " +
         "frequency or spendingType) through pathChanges, which can change only fields the " +
         "type already has, plus benchmarkAmount, advanceCreditPercent and householdSize on a " +
         "health-care expense; an ACA Marketplace one (healthcareType \"aca\") needs benchmarkAmount. Accounts, assets and priorities link to Current Finances items " +
-        "and are not added here; add those in ProjectionLab. " +
+        "and are not added here; add those in ProjectionLab. A milestone uses section \"milestones\", " +
+        "type \"milestone\" (or \"custom\"), name, and milestoneCriteria (no amount, start or end); " +
+        "the new milestone is always removable so it can be removed while nothing references it. " +
         "When confirm is false (default), returns a dry run with the event that would be " +
         "added. When confirm is true, auto-snapshots all plans, adds the event, and verifies.",
       inputSchema: {
@@ -230,14 +343,14 @@ export function registerAddPlanEventTool(
             "Plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID",
           ),
         section: z
-          .enum(ADDABLE_EVENT_SECTIONS)
-          .describe("Which section the new item goes in: income or expenses"),
+          .enum(EVENT_TOOL_SECTIONS)
+          .describe("Which section the new item goes in: income, expenses, or milestones"),
         type: z
           .string()
           .trim()
           .min(1)
           .describe(
-            `The ProjectionLab type of the new item. expenses: ${addableEventTypes("expenses").join(", ")}. income: ${addableEventTypes("income").join(", ")}.`,
+            `The ProjectionLab type of the new item. expenses: ${addableEventTypes("expenses").join(", ")}. income: ${addableEventTypes("income").join(", ")}. milestones: "milestone" or "custom".`,
           ),
         name: z
           .string()
@@ -256,6 +369,10 @@ export function registerAddPlanEventTool(
           ),
         start: timingSchema(START_KEYWORDS, "starts"),
         end: timingSchema(END_KEYWORDS, "ends"),
+        milestoneCriteria: milestoneCriteriaSchema.optional().describe(
+          "Required when section is milestones and refused otherwise. The criteria objects the milestone is reached by; " +
+            "milestone references are resolved by name or id against the plan.",
+        ),
         pathChanges: z
           .record(z.string(), z.unknown())
           .optional()
@@ -284,14 +401,49 @@ export function registerAddPlanEventTool(
       amount,
       start,
       end,
+      milestoneCriteria,
       pathChanges,
       confirm,
     }) => {
       try {
         await requireEditsEnabled(bridge);
+        if (section === "milestones") {
+          if (name === undefined) {
+            throw new ProjectionLabError(
+              "INVALID_INPUT",
+              "A custom milestone needs a name",
+              "Pass name together with milestoneCriteria",
+            );
+          }
+          if (milestoneCriteria === undefined) {
+            throw new ProjectionLabError(
+              "INVALID_INPUT",
+              "A custom milestone needs criteria",
+              "Pass milestoneCriteria, for example [{ type: \"year\", value: \"2035-01-01\" }]",
+            );
+          }
+          const forbidden = [
+            amount !== undefined ? "amount" : undefined,
+            start !== undefined ? "start" : undefined,
+            end !== undefined ? "end" : undefined,
+          ].filter((field): field is string => field !== undefined);
+          if (forbidden.length > 0) {
+            throw new ProjectionLabError(
+              "INVALID_INPUT",
+              `A milestone does not take ${forbidden.join(", ")}`,
+              "Describe when it is reached with milestoneCriteria instead",
+            );
+          }
+        } else if (milestoneCriteria !== undefined) {
+          throw new ProjectionLabError(
+            "INVALID_INPUT",
+            "milestoneCriteria applies only when section is milestones",
+            `Remove milestoneCriteria from this ${section} item`,
+          );
+        }
         assertSupportedType(section, type);
         if (pathChanges !== undefined) {
-          assertAllowedPaths(pathChanges);
+          assertAllowedPaths(pathChanges, section);
           const redactedPaths = findRedactedSecretPaths(pathChanges);
           if (redactedPaths.length > 0) {
             throw redactedSecretsError("pathChanges", redactedPaths);
@@ -307,9 +459,21 @@ export function registerAddPlanEventTool(
         const plan = plans[planIndex] as PlanObj;
         const milestones = milestoneNames(plan);
 
-        let event = newPlanEvent(section, type);
-        if (name !== undefined) event = { ...event, name };
-        if (amount !== undefined) event = { ...event, amount };
+        let event: PlanObj;
+        if (section === "milestones") {
+          event = newCustomMilestone({
+            name: name as string,
+            criteria: normalizeMilestoneCriteria(
+              milestoneCriteria as z.infer<typeof milestoneCriterionSchema>[],
+              milestones,
+              plan.name,
+            ),
+          });
+        } else {
+          event = newPlanEvent(section, type);
+          if (name !== undefined) event = { ...event, name };
+          if (amount !== undefined) event = { ...event, amount };
+        }
         const set: Record<string, unknown> = {};
         if (pathChanges !== undefined && Object.keys(pathChanges).length > 0) {
           event = applyEventPathChanges(
@@ -337,24 +501,50 @@ export function registerAddPlanEventTool(
         if (refusal) throw refusal;
 
         const shown = redactSecrets(event, { byName: true }) as PlanObj;
-        const summary = planEventAddSummary({
-          planName: plan.name,
-          section,
-          eventName: event.name,
-          typeTitle: PLAN_EVENT_TEMPLATES[section][type].title,
-          fields: redactSecrets(
-            {
-              amount: event.amount,
-              ...(event.frequency !== undefined
-                ? { frequency: event.frequency }
-                : {}),
-              ...set,
-            },
-            { byName: true },
-          ),
-          defaults: redactSecrets(templateDefaults(event, set), { byName: true }) as Record<string, unknown>,
-          timing: { start: event.start, end: event.end, milestones },
-        });
+        let summary: string;
+        if (section === "milestones") {
+          const defaults: Record<string, unknown> = {};
+          for (const field of ["icon", "color", "removable", "version"]) {
+            if (event[field] === undefined) continue;
+            if (
+              Object.keys(set).some(
+                (changed) => field === changed || field.startsWith(`${changed}.`),
+              )
+            ) {
+              continue;
+            }
+            defaults[field] = event[field];
+          }
+          summary = planEventAddSummary({
+            planName: plan.name,
+            section,
+            eventName: event.name,
+            typeTitle: type === "custom" ? "Custom milestone" : "Milestone",
+            fields: redactSecrets(set, { byName: true }),
+            defaults: redactSecrets(defaults, { byName: true }) as Record<string, unknown>,
+            criteria: redactSecrets(event.criteria, { byName: true }) as unknown[],
+            timing: { start: undefined, end: undefined, milestones },
+          });
+        } else {
+          summary = planEventAddSummary({
+            planName: plan.name,
+            section,
+            eventName: event.name,
+            typeTitle: PLAN_EVENT_TEMPLATES[section][type].title,
+            fields: redactSecrets(
+              {
+                amount: event.amount,
+                ...(event.frequency !== undefined
+                  ? { frequency: event.frequency }
+                  : {}),
+                ...set,
+              },
+              { byName: true },
+            ),
+            defaults: redactSecrets(templateDefaults(event, set), { byName: true }) as Record<string, unknown>,
+            timing: { start: event.start, end: event.end, milestones },
+          });
+        }
 
         if (!confirm) {
           return {
@@ -383,7 +573,7 @@ export function registerAddPlanEventTool(
         const updatedPlans = [...plans];
         updatedPlans[planIndex] = {
           ...plan,
-          [section]: appendEvent(plan[section], event),
+          [section]: appendEvent(section, plan[section], event),
         };
 
         log.info(

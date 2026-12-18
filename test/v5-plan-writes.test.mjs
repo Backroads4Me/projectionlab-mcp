@@ -41,6 +41,10 @@ function v5Bridge(state = v5Export()) {
     async apiContract() {
       return 2;
     },
+    async appRequest(method) {
+      if (method !== "appState") throw new Error(`unexpected ${method}`);
+      return { activePlan: { id: "plan_main", name: "Main Plan" } };
+    },
     async exportData() {
       return structuredClone(state);
     },

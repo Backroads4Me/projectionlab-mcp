@@ -286,6 +286,38 @@ export function milestoneNames(plan: unknown): Map<string, string> {
   return names;
 }
 
+/**
+ * The milestone id `identifier` names: an exact id, else the single milestone
+ * whose name matches without regard to case. Refuses an unknown name or an
+ * ambiguous one, listing the plan's milestone names in the hint.
+ */
+export function resolveMilestoneId(
+  milestones: ReadonlyMap<string, string>,
+  identifier: string,
+  planName?: unknown,
+): string {
+  if (milestones.has(identifier)) return identifier;
+  const wanted = identifier.toLowerCase();
+  const matches = [...milestones].filter(
+    ([, name]) => name.toLowerCase() === wanted,
+  );
+  if (matches.length === 1) return matches[0][0];
+  const available = [...milestones.values()].sort().join(", ") || "none";
+  const planLabel =
+    planName === undefined || planName === null || planName === ""
+      ? "this plan"
+      : `plan "${String(planName)}"`;
+  throw new ProjectionLabError(
+    "INVALID_INPUT",
+    matches.length > 1
+      ? `Several milestones of ${planLabel} are named "${identifier}"`
+      : `No milestone matching "${identifier}" in ${planLabel}`,
+    matches.length > 1
+      ? "Name the milestone by its id from projectionlab_get_plan_section"
+      : `Available milestones: ${available}`,
+  );
+}
+
 /** The prefix plan-to-plan comparison gives a reference to a milestone. */
 const MILESTONE_TOKEN_PREFIX = "@milestones:";
 

@@ -345,6 +345,84 @@ test("update settings tool dry-runs, snapshots before mutation, and verifies", a
   assert.deepEqual(actions, []);
 });
 
+test("update settings tool resolves timing names and household people from the plan", async () => {
+  const server = fakeServer();
+  let state = {
+    plans: [
+      {
+        id: "plan-codex",
+        name: "codex",
+        milestones: [{ id: "retirement", name: "Retirement" }],
+        variables: {
+          taxStrategy: { enabled: true },
+          rothConversionStrategy: { enabled: true },
+        },
+      },
+    ],
+    currentFinances: {
+      schema: 5,
+      accounts: {},
+      household: { people: { me: { id: "me" }, spouse: { id: "spouse" } } },
+    },
+  };
+  const bridge = {
+    async apiContract() { return 2; },
+    async editAccess() {
+      return editAccess.value;
+    },
+    async exportData() {
+      return asV5Export(state);
+    },
+    restorePlansIfUnchanged,
+    async restorePlans(plans) {
+      state = { ...state, plans };
+    },
+  };
+  const snapshots = {
+    guard: (_snapshot, write) => write(),
+    async create() {
+      return { id: "snap-settings" };
+    },
+  };
+  registerUpdatePlanSettingsTool(server, bridge, snapshots);
+  const handler = server.handlers.get("projectionlab_update_plan_settings");
+  const executed = resultJson(
+    await handler({
+      planIdentifier: "codex",
+      section: "variables",
+      changes: {
+        "taxStrategy.start": { type: "milestone", value: "Retirement", modifier: -1 },
+        "taxStrategy.end": { type: "age", personId: "spouse", years: 67, precision: "yearly", modifier: "include" },
+        "rothConversionStrategy.start": { type: "keyword", value: "beforeCurrentYear" },
+        "rothConversionStrategy.end": { type: "keyword", value: "endOfPlan" },
+      },
+      confirm: true,
+    }),
+  );
+  assert.equal(executed.verified, true);
+  assert.deepEqual(state.plans[0].variables.taxStrategy.start, {
+    type: "milestone",
+    value: "retirement",
+    modifier: -1,
+  });
+  assert.deepEqual(state.plans[0].variables.taxStrategy.end, {
+    type: "age",
+    personId: "spouse",
+    years: 67,
+    precision: "yearly",
+    modifier: "include",
+  });
+  assert.deepEqual(state.plans[0].variables.rothConversionStrategy.start, {
+    type: "keyword",
+    value: "beforeCurrentYear",
+  });
+  assert.deepEqual(state.plans[0].variables.rothConversionStrategy.end, {
+    type: "keyword",
+    value: "endOfPlan",
+    modifier: "include",
+  });
+});
+
 test("update settings tool refuses while plan edits are off, before reading or writing", async () => {
   const server = fakeServer();
   let bridgeCalled = false;
@@ -479,12 +557,18 @@ test("time-range pairs must be created and removed together", () => {
     original,
     {
       "taxStrategy.start": { type: "keyword", value: "beforeCurrentYear" },
-      "taxStrategy.end": { type: "age", value: 70 },
+      "taxStrategy.end": { type: "age", personId: "me", years: 70, precision: "yearly", modifier: "include" },
     },
     "variables",
   );
   assert.deepEqual(created.updated.taxStrategy.start, { type: "keyword", value: "beforeCurrentYear" });
-  assert.deepEqual(created.updated.taxStrategy.end, { type: "age", value: 70 });
+  assert.deepEqual(created.updated.taxStrategy.end, {
+    type: "age",
+    personId: "me",
+    years: 70,
+    precision: "yearly",
+    modifier: "include",
+  });
   assert.deepEqual(findPathChangeMismatches(created.updated, created.changes, PLAN_SETTING_CONTEXT), []);
 
   assert.throws(
@@ -503,6 +587,130 @@ test("time-range pairs must be created and removed together", () => {
   assert.equal(Object.hasOwn(removed.updated.taxStrategy, "start"), false);
   assert.equal(Object.hasOwn(removed.updated.taxStrategy, "end"), false);
   assert.deepEqual(findPathChangeMismatches(removed.updated, removed.changes, PLAN_SETTING_CONTEXT), []);
+});
+
+test("timings normalize to ProjectionLab's stored shapes", () => {
+  const original = variablesWith({});
+  const context = {
+    milestones: new Map([
+      ["retirement", "Retirement"],
+      ["ms-college", "College"],
+    ]),
+    planName: "Main",
+    household: {
+      people: { me: { id: "me" }, spouse: { id: "spouse" } },
+    },
+  };
+  const { updated } = applyPlanSettingChanges(
+    original,
+    {
+      "rothConversionStrategy.start": { type: "age", value: 65, modifier: "exclude" },
+      "rothConversionStrategy.end": { type: "keyword", value: "endOfPlan" },
+      "taxStrategy.start": { type: "keyword", value: "beforeCurrentYear", modifier: "include" },
+      "taxStrategy.end": { type: "milestone", value: "college", modifier: -2 },
+      "gainHarvestingStrategy.start": { type: "milestone", value: "ms-college", modifier: "exclude" },
+      "gainHarvestingStrategy.end": { type: "keyword", value: "now", modifier: -1 },
+      "drawdownBlendingStrategy.start": { type: "year", value: "2035-01-01" },
+      "drawdownBlendingStrategy.end": { type: "date", value: "2035-06-15" },
+    },
+    "variables",
+    context,
+  );
+  assert.deepEqual(updated.rothConversionStrategy.start, {
+    type: "age",
+    personId: "me",
+    years: 65,
+    precision: "yearly",
+    modifier: "exclude",
+  });
+  assert.deepEqual(updated.rothConversionStrategy.end, {
+    type: "keyword",
+    value: "endOfPlan",
+    modifier: "include",
+  });
+  assert.deepEqual(updated.taxStrategy.start, { type: "keyword", value: "beforeCurrentYear" });
+  assert.deepEqual(updated.taxStrategy.end, {
+    type: "milestone",
+    value: "ms-college",
+    modifier: -2,
+  });
+  assert.deepEqual(updated.gainHarvestingStrategy.start, {
+    type: "milestone",
+    value: "ms-college",
+    modifier: "exclude",
+  });
+  assert.deepEqual(updated.gainHarvestingStrategy.end, {
+    type: "keyword",
+    value: "now",
+    modifier: -1,
+  });
+  assert.deepEqual(updated.drawdownBlendingStrategy.start, { type: "year", value: "2035-01-01" });
+  assert.deepEqual(updated.drawdownBlendingStrategy.end, { type: "date", value: "2035-06-15" });
+});
+
+test("age timings default personId, precision and modifier, and identify the household person", () => {
+  const original = variablesWith({});
+  const household = {
+    people: { me: { id: "me" }, spouse: { id: "spouse" } },
+  };
+  const created = applyPlanSettingChanges(
+    original,
+    {
+      "taxStrategy.start": { type: "age", value: 65 },
+      "taxStrategy.end": { type: "age", personId: "spouse", years: 67, precision: "yearly", modifier: "exclude" },
+    },
+    "variables",
+    { household },
+  );
+  assert.deepEqual(created.updated.taxStrategy.start, {
+    type: "age",
+    personId: "me",
+    years: 65,
+    precision: "yearly",
+    modifier: "include",
+  });
+  assert.deepEqual(created.updated.taxStrategy.end, {
+    type: "age",
+    personId: "spouse",
+    years: 67,
+    precision: "yearly",
+    modifier: "exclude",
+  });
+});
+
+test("timings refuse fields ProjectionLab does not store, unknown people and unknown milestones", () => {
+  const original = variablesWith({});
+  const context = {
+    milestones: new Map([["retirement", "Retirement"]]),
+    planName: "Main",
+    household: { people: { me: { id: "me" }, spouse: { id: "spouse" } } },
+  };
+  const cases = [
+    [{ type: "age", years: 65, owner: "me" }, /unsupported field.*owner/],
+    [{ type: "keyword", value: "now", personId: "me" }, /unsupported field.*personId/],
+    [{ type: "age", personId: "ghost", years: 65 }, /not a household person/],
+    [{ type: "age", personId: "me", years: 65, precision: "monthly" }, /precision must be "yearly"/],
+    [{ type: "age", personId: "me", years: 65, modifier: "sometimes" }, /modifier must be "include" or "exclude"/],
+    [{ type: "keyword", value: "now", modifier: "exclude" }, /keyword timing modifier/],
+    [{ type: "milestone", value: "Unknown", modifier: "include" }, /No milestone matching/],
+    [{ type: "year", value: "2035-06-01" }, /YYYY-01-01/],
+  ];
+  for (const [timing, pattern] of cases) {
+    assert.throws(
+      () =>
+        applyPlanSettingChanges(
+          original,
+          {
+            "taxStrategy.start": timing,
+            "taxStrategy.end": { type: "keyword", value: "endOfPlan" },
+          },
+          "variables",
+          context,
+        ),
+      (err) => err.code === "INVALID_INPUT" && pattern.test(err.message),
+      JSON.stringify(timing),
+    );
+  }
 });
 
 test("optional bracket rate must be a decimal fraction", () => {

@@ -56,12 +56,6 @@ function hasPositiveNumber(value: unknown): boolean {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
-/** A Max Contribution flow is capped only by a switch or a positive target/limit. */
-function hasPriorityCap(event: PlanObj): boolean {
-  if (event.limitEnabled === true) return true;
-  return hasPositiveNumber(event.target) || hasPositiveNumber(event.limit);
-}
-
 /**
  * Run the six checks against one plan and return findings in a stable order:
  * ACA benchmark, ACA ceiling, greedy priorities, shadowed account growth,
@@ -116,31 +110,29 @@ export function auditPlan(plan: PlanObj): AuditResult {
     });
   }
 
-  // 3. An uncapped Max Contribution flow ordered above other flows absorbs
-  //    all remaining surplus cash flow before they can be funded.
+  // 3. A Max Contribution flow ordered above other flows absorbs all
+  //    remaining surplus cash flow before they can be funded. ProjectionLab
+  //    priorities store no cap, target, persistent or alwaysFund field.
   const priorities = visibleEvents(plan.priorities);
   for (const [index, greedy] of priorities.entries()) {
     if (
       greedy.desiredContribution !== "max" ||
-      !["taxable", "savings"].includes(String(greedy.type)) ||
-      hasPriorityCap(greedy)
+      greedy.type !== "taxable"
     ) {
       continue;
     }
-    const later = priorities
-      .slice(index + 1)
-      .filter((event) => event.persistent !== true && event.alwaysFund !== true);
+    const later = priorities.slice(index + 1);
     if (later.length === 0) continue;
     const starving = later.map((event) => `"${eventName(event)}"`).join(", ");
     findings.push({
       code: "greedy-flow-starves-later-priorities",
       severity: "medium",
-      title: "Uncapped Maximize Contribution flow starves later priorities",
+      title: "Maximize Contribution priority starves later priorities",
       detail:
-        `Priority "${eventName(greedy)}" is an uncapped Maximize Contribution ${greedy.type} flow. ` +
-        `It appears before ${starving}, which ${later.length === 1 ? "is" : "are"} not marked persistent or ` +
-        "always-fund, so it absorbs all remaining surplus cash flow and the later flows may never be funded. " +
-        "Add a cap or target, or move it below the flows that should be funded first.",
+        `Priority "${eventName(greedy)}" is a Maximize Contribution ${greedy.type} flow, which takes all ` +
+        `remaining surplus cash flow. It appears before ${starving}, so ${later.length === 1 ? "that flow" : "those flows"} ` +
+        "may never be funded. Move it below the flows that should be funded first, or change its goal to an " +
+        "amount or a percentage of remaining income.",
       where: `Plan > Priorities > ${eventName(greedy)}`,
       section: "priorities",
       ...(eventId(greedy) ? { eventId: eventId(greedy) } : {}),
@@ -199,8 +191,8 @@ export function auditPlan(plan: PlanObj): AuditResult {
         title: '"grow$" compounds from today before the event starts',
         detail:
           `The ${section} event "${eventName(event)}" has amountType "grow$" and does not start at ` +
-          "beforeCurrentYear or now. Its yearlyChange rate compounds the amount starting today—before " +
-          'the event even begins—unlike "today$", which starts compounding at the event\'s start. ' +
+          "beforeCurrentYear or now. Its yearlyChange rate compounds the amount starting today, before " +
+          'the event even begins, unlike "today$", which starts compounding at the event\'s start. ' +
           'Check that this is intended; switch to "today$" or set yearlyChange to "none" or ' +
           '"match-inflation" if not.',
         where: `Plan > ${section === "income" ? "Income" : "Expenses"} > ${eventName(event)} > Amount`,

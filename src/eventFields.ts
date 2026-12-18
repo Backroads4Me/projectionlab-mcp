@@ -166,7 +166,7 @@ export function planHousehold(plan: PlanObj, currentFinances: unknown): PlanObj 
 }
 
 /** The person ids of a household, or undefined when its people cannot be read. */
-function householdPersonIds(household: PlanObj | undefined): string[] | undefined {
+export function householdPersonIds(household: PlanObj | undefined): string[] | undefined {
   const people = household?.people;
   if (!people || typeof people !== "object" || Array.isArray(people)) return undefined;
   const ids: string[] = [];

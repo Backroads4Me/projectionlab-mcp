@@ -26,6 +26,7 @@ const { registerDeletePlanTool } = await import("../dist/tools/deletePlan.js");
 const { registerSnapshotTools } = await import("../dist/tools/snapshots.js");
 const { config } = await import("../dist/config.js");
 const { SnapshotManager } = await import("../dist/snapshot.js");
+const { ProjectionLabError } = await import("../dist/errors.js");
 
 /** What every fake bridge here reports as its executor's edit access. */
 const editAccess = { value: "enabled" };
@@ -79,6 +80,17 @@ function fakeBridge(initial, opts = {}) {
     async editAccess() {
       return editAccess.value;
     },
+    async appRequest(method) {
+      if (method !== "appState") throw new Error(`unexpected ${method}`);
+      const activeId = opts.activePlanId ?? "p1";
+      const active = state.plans.find((plan) => plan.id === activeId);
+      return {
+        activePlan: {
+          id: activeId,
+          name: active?.name ?? "",
+        },
+      };
+    },
     async exportData() {
       bridge.exportCalls++;
       // Simulate a save in the ProjectionLab UI between the tool's read
@@ -127,18 +139,17 @@ test("selectPlanForDeletion takes an exact id only", () => {
   assert.throws(() => selectPlanForDeletion(plans, "nope"), { code: "INVALID_INPUT" });
 });
 
-test("selectPlanForDeletion allows deleting a plan carrying active: true", () => {
+test("selectPlanForDeletion ignores a plan's export active flag", () => {
   const plans = samplePlans();
-  // p1 has active: true; deleting it is allowed
   assert.equal(selectPlanForDeletion(plans, "p1").name, "Retire at 55");
 });
 
-test("selectPlanForDeletion refuses the active and baseline plans from settings", () => {
+test("selectPlanForDeletion refuses the page-active and baseline plans", () => {
   const plans = [...samplePlans(), { id: "p3", name: "Extra" }];
-  const settings = { plan: { activeId: "p2", baselineId: "p1" } };
+  const context = { activePlanId: "p2", baselineId: "p1" };
 
   assert.throws(
-    () => selectPlanForDeletion(plans, "p1", settings),
+    () => selectPlanForDeletion(plans, "p1", context),
     (err) => {
       assert.equal(err.code, "INVALID_INPUT");
       assert.match(err.message, /baseline.*Main.*plan/i);
@@ -146,14 +157,14 @@ test("selectPlanForDeletion refuses the active and baseline plans from settings"
     },
   );
   assert.throws(
-    () => selectPlanForDeletion(plans, "p2", settings),
+    () => selectPlanForDeletion(plans, "p2", context),
     (err) => {
       assert.equal(err.code, "INVALID_INPUT");
-      assert.match(err.message, /active plan/i);
+      assert.match(err.message, /open in ProjectionLab/i);
       return true;
     },
   );
-  assert.equal(selectPlanForDeletion(plans, "p3", settings).id, "p3");
+  assert.equal(selectPlanForDeletion(plans, "p3", context).id, "p3");
 });
 
 test("selectPlanForDeletion refuses the last remaining plan", () => {
@@ -291,13 +302,14 @@ test("delete_plan previews without writing by default", async () => {
   assert.match(out.warning, /confirm=true/);
 });
 
-test("delete_plan allows deleting a plan carrying active: true and refuses a name match", async () => {
-  const bridge = fakeBridge({ plans: samplePlans() });
+test("delete_plan ignores the export active flag, allows a non-open plan, and refuses a name match", async () => {
+  const plans = [...samplePlans(), { id: "p3", name: "Extra" }];
+  const bridge = fakeBridge({ plans }, { activePlanId: "p3" });
   const handler = register(bridge);
 
-  const active = await handler({ planId: "p1", confirm: false });
-  assert.equal(active.isError, undefined);
-  assert.equal(text(active).plan.id, "p1");
+  const flagged = await handler({ planId: "p1", confirm: false });
+  assert.equal(flagged.isError, undefined);
+  assert.equal(text(flagged).plan.id, "p1");
 
   const byName = await handler({ planId: "Work forever", confirm: true });
   assert.equal(byName.isError, true);
@@ -306,30 +318,31 @@ test("delete_plan allows deleting a plan carrying active: true and refuses a nam
   assert.equal(bridge.writes.length, 0);
 });
 
-test("delete_plan refuses the active plan and the baseline plan named by settings", async () => {
+test("delete_plan refuses the open plan and the baseline plan, not the stale settings active id", async () => {
   const plans = [...samplePlans(), { ...samplePlans()[1], id: "p3", name: "Extra" }];
   const bridge = fakeBridge({
     plans,
     settings: {
       schema: 5,
-      plan: { activeId: "p2", baselineId: "p1" },
+      // Out of date: the page is showing p2, while the export names p3.
+      plan: { activeId: "p3", baselineId: "p1" },
     },
-  });
+  }, { activePlanId: "p2" });
   const handler = register(bridge);
 
   const active = await handler({ planId: "p2", confirm: false });
   assert.equal(active.isError, true);
   assert.equal(text(active).error, "INVALID_INPUT");
-  assert.match(text(active).message, /active plan/i);
+  assert.match(text(active).message, /open in ProjectionLab/i);
 
   const baseline = await handler({ planId: "p1", confirm: false });
   assert.equal(baseline.isError, true);
   assert.equal(text(baseline).error, "INVALID_INPUT");
   assert.match(text(baseline).message, /baseline.*Main.*plan/i);
 
-  const other = await handler({ planId: "p3", confirm: false });
-  assert.equal(other.isError, undefined);
-  assert.equal(text(other).plan.id, "p3");
+  const staleSettingsActive = await handler({ planId: "p3", confirm: false });
+  assert.equal(staleSettingsActive.isError, undefined);
+  assert.equal(text(staleSettingsActive).plan.id, "p3");
   assert.equal(bridge.writes.length, 0);
 });
 
@@ -396,6 +409,23 @@ test("delete_plan reports verification problems but keeps the snapshot id", asyn
   assert.equal(out.verified, false);
   assert.ok(out.verificationProblems.some((p) => p.includes("still present")));
   assert.match(out.snapshotId, UUID_RE);
+});
+
+test("delete_plan fails closed when the page's open plan cannot be read", async () => {
+  const bridge = fakeBridge({ plans: samplePlans() });
+  bridge.appRequest = async () => {
+    throw new ProjectionLabError(
+      "EXECUTOR_OUTDATED",
+      "page state unavailable",
+      "Update the extension, then retry",
+    );
+  };
+
+  const result = await register(bridge)({ planId: "p2", confirm: true });
+  assert.equal(result.isError, true);
+  assert.equal(text(result).error, "EXECUTOR_OUTDATED");
+  assert.equal(bridge.exportCalls, 0);
+  assert.equal(bridge.writes.length, 0);
 });
 
 test("delete_plan refuses while plan edits are off, before reading or writing", async () => {

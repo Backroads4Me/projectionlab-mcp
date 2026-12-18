@@ -14,11 +14,13 @@ import {
 } from "../planSettings.js";
 import { findPathChangeMismatches } from "../pathPatch.js";
 import {
+  milestoneNames,
   resolvePlanIndex,
   planNotFoundError,
   requirePlans,
   type PlanObj,
 } from "../plans.js";
+import { planHousehold } from "../eventFields.js";
 import { exportSections } from "../layout.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { planSettingsChangeSummary } from "../changeSummary.js";
@@ -97,6 +99,11 @@ export function registerUpdatePlanSettingsTool(
           plan[section],
           incoming,
           section,
+          {
+            milestones: milestoneNames(plan),
+            planName: plan.name,
+            household: planHousehold(plan, exportSections(data).currentFinances),
+          },
         );
 
         const renderedChanges = redactSecrets(changes, { byName: true });

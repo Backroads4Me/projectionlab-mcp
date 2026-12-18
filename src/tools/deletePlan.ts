@@ -3,12 +3,18 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { type Bridge, writeContextFields } from "../bridge.js";
 import type { SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
-import { selectPlanForDeletion, verifyPlanDeletion, withoutPlan } from "../deletePlan.js";
+import {
+  selectPlanForDeletion,
+  verifyPlanDeletion,
+  withoutPlan,
+  workspaceBaselineId,
+} from "../deletePlan.js";
 import { errorResult } from "../errors.js";
 import { log } from "../logger.js";
 import { toJson } from "../json.js";
 import { getEvents, requirePlans, type PlanObj } from "../plans.js";
 import { exportSections } from "../layout.js";
+import { readAppState } from "../appResults.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { deletePlanSummary } from "../changeSummary.js";
 
@@ -23,7 +29,9 @@ export function registerDeletePlanTool(
       title: "Delete Plan",
       description:
         "Permanently removes one plan by exact plan ID; names are never matched, so get the ID " +
-        "from projectionlab_describe_schema first. Refuses the last remaining plan. " +
+        "from projectionlab_describe_schema first. Refuses the last remaining plan, the plan open " +
+        "in ProjectionLab (read from the page, not from workspace settings), and the workspace's " +
+        "baseline (Main) plan. Switch the page away from a plan before deleting it. " +
         "When confirm is false (default), returns a dry-run preview. When confirm is true, " +
         "auto-snapshots all plans, writes the remaining plans, and verifies the deleted plan is " +
         "gone while every other plan is unchanged. projectionlab_rollback on the snapshot " +
@@ -55,9 +63,15 @@ export function registerDeletePlanTool(
         await requireEditsEnabled(bridge);
 
         await assertWritesSupported(bridge, ["restorePlans"]);
+        // Fail closed: without the page's open plan, the deletion safety
+        // check would rely on stale workspace settings.
+        const page = await readAppState(bridge);
         const data = await bridge.exportData({ fresh: true });
         const plans = requirePlans(data);
-        const target = selectPlanForDeletion(plans, planId, exportSections(data).settings);
+        const target = selectPlanForDeletion(plans, planId, {
+          activePlanId: page.activePlan.id,
+          baselineId: workspaceBaselineId(exportSections(data).settings),
+        });
 
         const preview = {
           plan: { name: target.name, id: target.id },

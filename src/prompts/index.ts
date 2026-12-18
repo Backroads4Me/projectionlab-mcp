@@ -204,7 +204,7 @@ the user, labeled as an estimate, but never in place of a ProjectionLab figure.
 
 Perform a deep tax optimization review of plan "${planName}". Focus on:
 
-1. **Automated Strategy First**: Evaluate the automated \`variables.rothConversionStrategy\` + \`variables.taxStrategy\` before proposing a brittle manual year-by-year \`accounts.events[].rothConversions\` schedule. Read the bracket target, ACA/IRMAA/NIIT guardrails, time range, and annual cap from ProjectionLab; the automated strategy recalculates conversions dynamically inside every Monte Carlo trial, stopping at the chosen ceilings in good or bad markets, while a manual schedule converts fixed amounts regardless of market crashes. Only after that evaluation consider a manual schedule, and present it as a candidate for testing on a copy.
+1. **Automated Strategy First**: Evaluate the automated \`variables.rothConversionStrategy\` + \`variables.taxStrategy\` before proposing a brittle manual year-by-year \`accounts.events[].rothConversions\` schedule. Read the bracket target, ACA/IRMAA/NIIT guardrails, time range, and annual cap from ProjectionLab; the automated strategy follows the plan's bracket, ceiling and time-range settings rather than fixed year-by-year amounts, while a manual schedule converts fixed amounts. Only after that evaluation consider a manual schedule, compare the projected outcomes, and present it as a candidate for testing on a copy.
 
 2. **Roth Conversion Schedule**: Read the automated strategy's conversion amounts ProjectionLab projects by year (fields income.rothConversions, effectiveTaxRate). Identify years where conversions look likely to push into a higher bracket, starting from ProjectionLab's figures; label any bracket headroom you work out as an estimate.
 

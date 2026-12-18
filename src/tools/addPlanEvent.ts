@@ -26,13 +26,19 @@ import {
   milestoneNames,
   planNotFoundError,
   requirePlans,
+  resolveMilestoneId,
   resolvePlanIndex,
   type PlanObj,
 } from "../plans.js";
 import { exportSections } from "../layout.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { planEventAddSummary } from "../changeSummary.js";
-import { applyEventPathChanges, eventWriteRefusal } from "../eventFields.js";
+import {
+  applyEventPathChanges,
+  eventWriteRefusal,
+  householdPersonIds,
+  planHousehold,
+} from "../eventFields.js";
 import {
   ADDABLE_EVENT_SECTIONS,
   EVENT_TOOL_SECTIONS,
@@ -92,8 +98,8 @@ const milestoneCriterionSchema = z.union([
   z
     .object({
       type: z.literal("age"),
+      personId: z.string().trim().min(1).optional(),
       years: z.number().int().min(0).max(130),
-      owner: z.enum(["me", "spouse"]).optional(),
       precision: z.literal("yearly").optional(),
     })
     .strict(),
@@ -108,7 +114,6 @@ const milestoneCriterionSchema = z.union([
     .object({
       type: z.enum(["netWorth", "totalDebt"]),
       value: z.number().finite().min(0),
-      valueType: z.enum(["today$", "$"]).default("today$"),
     })
     .strict(),
 ]);
@@ -119,35 +124,10 @@ const milestoneCriteriaSchema = z
   .max(5)
   .describe(
     "Required for section milestones. One or more criteria (at most five): year as { type: 'year', value: '2035-01-01' }; " +
-      "date as { type: 'date', value: '2035-06-01' }; age as { type: 'age', years: 65, owner?: 'me'|'spouse', precision?: 'yearly' }; " +
+      "date as { type: 'date', value: '2035-06-01' }; age as { type: 'age', personId: 'me'|<id>, years: 65, precision: 'yearly' }; " +
       "a milestone reference as { type: 'milestone', value: '<milestone name or id>', modifier?: number|'include'|'exclude' }; " +
-      "or a balance target as { type: 'netWorth'|'totalDebt', value: 1000000, valueType?: 'today$'|'$' }.",
+      "or a balance target as { type: 'netWorth'|'totalDebt', value: 1000000 }.",
   );
-
-/** The milestone id `identifier` names: an exact id, else one milestone whose
- * name matches without regard to case. */
-function resolveMilestoneId(
-  milestones: ReadonlyMap<string, string>,
-  identifier: string,
-  planName: unknown,
-): string {
-  if (milestones.has(identifier)) return identifier;
-  const wanted = identifier.toLowerCase();
-  const matches = [...milestones].filter(
-    ([, name]) => name.toLowerCase() === wanted,
-  );
-  if (matches.length === 1) return matches[0][0];
-  const available = [...milestones.values()].sort().join(", ") || "none";
-  throw new ProjectionLabError(
-    "INVALID_INPUT",
-    matches.length > 1
-      ? `Several milestones of plan "${planName}" are named "${identifier}"`
-      : `No milestone matching "${identifier}" in plan "${planName}"`,
-    matches.length > 1
-      ? "Name the milestone by its id from projectionlab_get_plan_section"
-      : `Available milestones: ${available}`,
-  );
-}
 
 /**
  * A start or end in the shape ProjectionLab stores: a year as
@@ -182,21 +162,64 @@ function timingValue(
 
 /**
  * A milestone criterion in ProjectionLab's stored shape: age criteria carry
- * `years` (not `value`), and a milestone reference is resolved to an id. The
- * `valueType` default keeps a balance criterion explicit, as the app stores it.
+ * `personId`, `years` and `precision`, a milestone reference is resolved to
+ * an id, and a balance target carries only its value. Fields the app does not
+ * store on a criterion are refused even if a caller bypasses the schema.
  */
 function normalizeMilestoneCriteria(
   criteria: readonly z.infer<typeof milestoneCriterionSchema>[],
   milestones: ReadonlyMap<string, string>,
   planName: unknown,
+  household: PlanObj | undefined,
 ): PlanObj[] {
   return criteria.map((criterion) => {
+    const raw = criterion as unknown as Record<string, unknown>;
+    const allowed: readonly string[] =
+      criterion.type === "age"
+        ? ["type", "personId", "years", "precision"]
+        : criterion.type === "netWorth" || criterion.type === "totalDebt"
+          ? ["type", "value"]
+          : criterion.type === "milestone"
+            ? ["type", "value", "modifier"]
+            : ["type", "value"];
+    const extra = Object.keys(raw).filter((key) => !allowed.includes(key));
+    if (extra.length > 0) {
+      throw new ProjectionLabError(
+        "INVALID_INPUT",
+        `${criterion.type} criterion has unsupported field(s): ${extra.join(", ")}`,
+        `Allowed fields for ${criterion.type}: ${allowed.join(", ")}`,
+      );
+    }
     if (criterion.type === "age") {
+      const personId = criterion.personId ?? "me";
+      if (typeof personId !== "string" || personId.trim().length === 0) {
+        throw new ProjectionLabError(
+          "INVALID_INPUT",
+          "age criterion personId must be a non-empty household person id",
+          'Use "me" or a person id from the plan\'s household',
+        );
+      }
+      const personIds = householdPersonIds(household);
+      if (personIds && !personIds.includes(personId)) {
+        throw new ProjectionLabError(
+          "INVALID_INPUT",
+          `age criterion names personId "${personId}", which is not a household person (${personIds.join(", ")})`,
+          "Use a household person id from Current Finances, or the plan's own Starting Conditions when it is custom",
+        );
+      }
+      const precision = criterion.precision ?? "yearly";
+      if (precision !== "yearly") {
+        throw new ProjectionLabError(
+          "INVALID_INPUT",
+          'age criterion precision must be "yearly"',
+          'Use "yearly"',
+        );
+      }
       return {
         type: "age",
+        personId,
         years: criterion.years,
-        ...(criterion.owner !== undefined ? { owner: criterion.owner } : {}),
-        ...(criterion.precision !== undefined ? { precision: criterion.precision } : {}),
+        precision,
       };
     }
     if (criterion.type === "milestone") {
@@ -210,7 +233,6 @@ function normalizeMilestoneCriteria(
       return {
         type: criterion.type,
         value: criterion.value,
-        valueType: criterion.valueType ?? "today$",
       };
     }
     return { type: criterion.type, value: criterion.value };
@@ -458,6 +480,7 @@ export function registerAddPlanEventTool(
         if (planIndex === -1) throw planNotFoundError(plans, planIdentifier);
         const plan = plans[planIndex] as PlanObj;
         const milestones = milestoneNames(plan);
+        const household = planHousehold(plan, exportSections(data).currentFinances);
 
         let event: PlanObj;
         if (section === "milestones") {
@@ -467,6 +490,7 @@ export function registerAddPlanEventTool(
               milestoneCriteria as z.infer<typeof milestoneCriterionSchema>[],
               milestones,
               plan.name,
+              household,
             ),
           });
         } else {

@@ -1139,7 +1139,7 @@ export class ExtensionBridge implements Bridge {
       try {
         await this.executorSocket();
         this.requireAppResults(method);
-        return this.request(method, [{ ...options, key: this.requireApiKey() }]);
+        return await this.request(method, [{ ...options, key: this.requireApiKey() }]);
       } finally {
         if (method === "startMonteCarlo") this.invalidateCache();
       }

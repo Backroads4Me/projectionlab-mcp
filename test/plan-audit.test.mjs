@@ -30,7 +30,7 @@ test("a plan with no risky setup has no findings", () => {
         ],
       },
       expenses: { events: [{ id: "living", type: "living-expenses", amountType: "today$" }] },
-      priorities: { events: [{ id: "save", desiredContribution: "amount", type: "savings" }] },
+      priorities: { events: [{ id: "save", desiredContribution: "amount", type: "taxable" }] },
       accounts: { events: [{ id: "acct", investmentGrowthType: "fixed" }] },
       variables: { bondSettings: { allocationType: "none" } },
       withdrawalStrategy: { enabled: false },
@@ -90,7 +90,7 @@ test("ACA ceiling without a visible ACA expense is a medium finding", () => {
   assert.match(finding.detail, /ACA ceiling/);
 });
 
-test("an uncapped Maximize Contribution flow above later priorites is a medium finding", () => {
+test("a Maximize Contribution priority above later priorities is a medium finding", () => {
   const priority = (extra = {}) => ({
     id: "greedy",
     name: "Greedy",
@@ -110,19 +110,33 @@ test("an uncapped Maximize Contribution flow above later priorites is a medium f
   assert.equal(finding.eventId, "greedy");
 
   const cleanCases = [
-    [priority({ limitEnabled: true }), later()],
-    [priority({ target: 100_000 }), later()],
-    [priority(), later({ persistent: true })],
-    [priority(), later({ alwaysFund: true })],
     [priority({ hidden: true }), later()],
     [priority(), later({ hidden: true })],
     [priority({ desiredContribution: "amount" }), later()],
     [priority({ type: "tax-deferred" }), later()],
+    [priority()],
   ];
   for (const events of cleanCases) {
     assert.equal(
       has(auditPlan(plan({ priorities: { events } })), "greedy-flow-starves-later-priorities"),
       false,
+      JSON.stringify(events),
+    );
+  }
+
+  // Fields ProjectionLab does not store on a priority neither cap a Max
+  // Contribution flow nor exempt a later flow from being starved.
+  const unsupportedFields = [
+    [priority({ limitEnabled: true }), later()],
+    [priority({ target: 100_000 }), later()],
+    [priority({ limit: 100_000 }), later()],
+    [priority(), later({ persistent: true })],
+    [priority(), later({ alwaysFund: true })],
+  ];
+  for (const events of unsupportedFields) {
+    assert.equal(
+      has(auditPlan(plan({ priorities: { events } })), "greedy-flow-starves-later-priorities"),
+      true,
       JSON.stringify(events),
     );
   }

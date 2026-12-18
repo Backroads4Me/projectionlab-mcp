@@ -20,7 +20,7 @@ export function registerAuditPlanTool(server: McpServer, bridge: Bridge) {
       description:
         "Read-only deterministic audit of ONE plan for six common ProjectionLab modeling mistakes: " +
         "an ACA Marketplace expense without a benchmark premium, an ACA ceiling with no ACA expense, " +
-        "an uncapped Maximize Contribution flow starving later priorities, Prioritize Accounts bond " +
+        "a Maximize Contribution priority starving later priorities, Prioritize Accounts bond " +
         "placement shadowing an account's stock growth rate, grow$ compounding before an event starts, " +
         "and Textbook Withdrawals overriding discretionary spending events. Returns findings with " +
         "severity, location and explanation; it changes nothing and starts no projection.",

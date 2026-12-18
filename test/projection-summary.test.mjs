@@ -79,6 +79,36 @@ test("computePhases splits at critical interior milestones and groups same-year 
   assert.equal(phases[1].averages.taxes, 14);
 });
 
+test("computePhases labels a partial window with its actual years", () => {
+  const partial = computePhases(ROWS.slice(1), [], {
+    planStartYear: 2030,
+    planEndYear: 2033,
+  });
+  assert.equal(partial.length, 1);
+  assert.equal(partial[0].label, "2031 to 2033");
+  assert.equal(partial[0].fromYear, 2031);
+  assert.equal(partial[0].toYear, 2033);
+
+  const milestones = [{ name: "Retire", year: 2032, critical: true, end: false }];
+  const withBoundary = computePhases(ROWS.slice(1), milestones, {
+    planStartYear: 2030,
+    planEndYear: 2033,
+  });
+  assert.deepEqual(
+    withBoundary.map((phase) => phase.label),
+    ["2031 to Retire", "Retire to End of Plan"],
+  );
+
+  const cutAtEnd = computePhases(ROWS.slice(0, 3), milestones, {
+    planStartYear: 2030,
+    planEndYear: 2033,
+  });
+  assert.deepEqual(
+    cutAtEnd.map((phase) => phase.label),
+    ["Start to Retire", "Retire to 2032"],
+  );
+});
+
 function projectionRead(overrides = {}) {
   return {
     plan: PLAN,
@@ -154,6 +184,17 @@ test("get_projection always returns rollups, and phases on request", async () =>
   const grouped = parse(await tool({ groupByPhase: true }));
   assert.deepEqual(grouped.phases.map((p) => p.label), ["Start to Retire", "Retire to End of Plan"]);
   assert.ok(Array.isArray(grouped.years));
+});
+
+test("get_projection phase labels use the plan boundaries for a partial year window", async () => {
+  const partial = projectionRead({ years: ROWS.slice(1) });
+  const grouped = parse(
+    await register(scripted(partial)).get("projectionlab_get_projection")({ groupByPhase: true }),
+  );
+  assert.deepEqual(
+    grouped.phases.map((phase) => phase.label),
+    ["2031 to Retire", "Retire to End of Plan"],
+  );
 });
 
 test("get_projection omitYears removes yearly rows and marks yearsOmitted", async () => {

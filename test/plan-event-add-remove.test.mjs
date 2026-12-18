@@ -308,7 +308,7 @@ test("add builds a custom milestone in the v5 shape from all criterion kinds", a
     type: "milestone",
     name: "College",
     milestoneCriteria: [
-      { type: "age", years: 18, owner: "me" },
+      { type: "age", personId: "me", years: 18, precision: "yearly" },
       { type: "year", value: "2032-01-01" },
       { type: "date", value: "2032-06-01" },
       { type: "netWorth", value: 1_000_000 },
@@ -324,16 +324,29 @@ test("add builds a custom milestone in the v5 shape from all criterion kinds", a
   assert.equal(body.event.version, "0.2");
   assert.equal(body.event.criteria.length, 5);
   assert.deepEqual(body.event.criteria, [
-    { type: "age", years: 18, owner: "me" },
+    { type: "age", personId: "me", years: 18, precision: "yearly" },
     { type: "year", value: "2032-01-01" },
     { type: "date", value: "2032-06-01" },
-    { type: "netWorth", value: 1_000_000, valueType: "today$" },
+    { type: "netWorth", value: 1_000_000 },
     { type: "milestone", value: "retirement", modifier: 5 },
   ]);
   assert.match(body.summary, /add milestone "College"/);
   assert.match(body.summary, /18/);
   assert.match(body.summary, /1,000,000/);
   assert.deepEqual(actions, []);
+});
+
+test("a milestone age criterion stores personId and precision explicitly", async () => {
+  const { add } = setup();
+  const { body } = await add({
+    section: "milestones",
+    type: "milestone",
+    name: "College",
+    milestoneCriteria: [{ type: "age", years: 18 }],
+  });
+  assert.deepEqual(body.event.criteria, [
+    { type: "age", personId: "me", years: 18, precision: "yearly" },
+  ]);
 });
 
 test("a custom milestone can be referenced, then removed only after the reference is gone", async () => {
@@ -423,6 +436,46 @@ test("milestone input rules: name and criteria required, amount/timing refused, 
         pathChanges: { criteria: [] },
       },
       /milestoneCriteria input/,
+    ],
+    [
+      {
+        section: "milestones",
+        type: "milestone",
+        name: "College",
+        milestoneCriteria: [{ type: "year", value: "2032-01-01" }],
+        pathChanges: { "criteria.0.owner": "me" },
+      },
+      /milestoneCriteria input/,
+    ],
+    [
+      {
+        section: "milestones",
+        type: "milestone",
+        name: "College",
+        milestoneCriteria: [{ type: "year", value: "2032-01-01" }],
+        pathChanges: { "criteria.0.valueType": "today$" },
+      },
+      /milestoneCriteria input/,
+    ],
+    [
+      {
+        section: "milestones",
+        type: "milestone",
+        name: "College",
+        milestoneCriteria: [
+          { type: "age", personId: "me", years: 18, precision: "yearly", owner: "me" },
+        ],
+      },
+      /unsupported field.*owner/,
+    ],
+    [
+      {
+        section: "milestones",
+        type: "milestone",
+        name: "College",
+        milestoneCriteria: [{ type: "netWorth", value: 1, valueType: "today$" }],
+      },
+      /unsupported field.*valueType/,
     ],
     [
       {

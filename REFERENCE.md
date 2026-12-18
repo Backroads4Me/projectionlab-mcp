@@ -119,7 +119,7 @@ The server starts without `PL_API_KEY` so it can tell the agent what is missing;
 | `projectionlab_update_plan_settings` | Patch existing assumptions, Monte Carlo, or withdrawal settings by path | Yes |
 | `projectionlab_update_plan_section` | Replace a whole section of a plan (dry-run by default) | Yes |
 | `projectionlab_clone_plan` | Copy a plan to a new, named plan for what-if scenarios | Yes |
-| `projectionlab_delete_plan` | Delete a plan by exact ID; refuses the last plan (dry-run by default) | Yes |
+| `projectionlab_delete_plan` | Delete a plan by exact ID; refuses the last remaining plan, the plan open on the page and the workspace baseline (dry-run by default) | Yes |
 | `projectionlab_list_snapshots` | List saved pre-mutation snapshots | No |
 | `projectionlab_list_changes` | List the confirmed writes since this server process started, oldest first, each with its plain-language change and the `projectionlab_rollback` call that undoes it; read from the shared snapshot folder, so another MCP host's writes in that window are listed too (`since` sets another window) | No |
 | `projectionlab_diff` | Field-level changes between a snapshot and another snapshot or the live data, or between two plans (`planA` and `planB`) | No |

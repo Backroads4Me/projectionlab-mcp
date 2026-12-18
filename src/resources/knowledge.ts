@@ -129,11 +129,11 @@ These storage rules explain mistakes that show up in otherwise reasonable plans.
   (future-dollar) amount, not a today's-dollar amount, so confirm which basis
   the entered amount is meant on.
 - **Dynamic strategy vs. manual Roth conversions.** Automated
-  \`variables.rothConversionStrategy\` + \`variables.taxStrategy\` recalculates
-  conversions dynamically inside every Monte Carlo trial, stopping at bracket,
-  ACA, IRMAA, and NIIT ceilings in good or bad markets. Manual per-account
-  \`rothConversions\` schedules convert fixed amounts regardless of market
-  crashes unless paired carefully with those settings.
+  \`variables.rothConversionStrategy\` + \`variables.taxStrategy\` follows the
+  plan's bracket, ceiling and time-range settings instead of fixed year-by-year
+  conversion amounts. Manual per-account \`rothConversions\` schedules convert
+  fixed amounts unless paired carefully with those settings; compare the
+  projected outcomes rather than assuming either approach is better.
 
 ## Plan-change outcome metrics
 
@@ -157,6 +157,8 @@ The yearly table always returns \`year\`, \`age\`, \`spouseAge\`,
 \`netWorth\`, \`liquidNetWorth\`, \`income\`, \`spending\`, \`taxes\`, and
 \`shortfall\`. The result also carries \`rollups\` (\`totals\`,
 \`shortfallYears\`, \`extremes\`) and, with \`groupByPhase: true\`, \`phases\`.
+Rollups and phases cover only the returned year window: all plan years when
+neither \`fromYear\` nor \`toYear\` is set, and only the requested range otherwise.
 \`fields\` adds per-year values or filters categories:
 
 - **Summary metric totals:** a bare metric key returns that chart metric's
@@ -166,8 +168,8 @@ The yearly table always returns \`year\`, \`age\`, \`spouseAge\`,
   (\`id\`, \`name\`, \`type\`, \`section\`, \`amount\`) whose id is the selector
   or starts with \`"selector:"\`, or whose type is the selector;
   \`"category.*"\` returns every populated item. Examples:
-  \`"income.rothConversions"\`, \`"income.social-security"\`, \`"income.*"\`,
-  \`"expenses.health-care"\`, \`"expenses.medicare"\`, \`"expenses.*"\`,
+  \`"income.rothConversions"\`, \`"income.*"\`,
+  \`"expenses.health-care"\`, \`"expenses.*"\`,
   \`"subsidies.acaSubsidies"\`, \`"subsidies.acaMagi"\`,
   \`"subsidies.federalPovertyLevelPercent"\`,
   \`"taxableIncome.acaPremiumTaxCredit"\`, \`"taxes.*"\`.
@@ -285,9 +287,10 @@ slightly differently.
   \`projectionlab_select_plan\` the clone and read
   \`projectionlab_get_projection\`. (5) Compare \`finalNetWorth\`,
   \`rollups.totals.taxes\`, \`rollups.shortfallYears\`, and
-  \`rollups.extremes.minLiquidNetWorth\`. (6) Offer to keep the clone, apply
-  the change to the main plan, or \`projectionlab_delete_plan\` the scratch
-  clone.
+  \`rollups.extremes.minLiquidNetWorth\`. (6) Select the main plan again with
+  \`projectionlab_select_plan\`, then offer to keep the clone, apply the change
+  to the main plan, or \`projectionlab_delete_plan\` the scratch clone;
+  deletion refuses the plan open on the page.
 - **Early-Retirement ACA-to-Medicare Bridge Playbook.** Run
   \`projectionlab_audit_plan\`; inspect \`subsidies.acaMagi\` and
   \`subsidies.acaSubsidies\` in pre-65 years; compare

@@ -241,7 +241,8 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
           .optional()
           .describe(
             "Group the yearly figures into lifecycle chapters bounded by the plan's key milestones, with " +
-              "per-phase totals and annual averages.",
+              "per-phase totals and annual averages. Chapters cover the returned fromYear/toYear window " +
+              "(the whole plan when neither is set); labels show the actual years where the window is partial.",
           ),
         omitYears: z
           .boolean()
@@ -306,7 +307,13 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         }
         const events = milestoneList(read.milestones, allEvents === true);
         const rollups = computeRollups(read.years);
-        const phases = groupByPhase === true ? computePhases(read.years, read.milestones) : undefined;
+        const phases =
+          groupByPhase === true
+            ? computePhases(read.years, read.milestones, {
+                planStartYear: read.start?.year ?? null,
+                planEndYear: read.endOfPlan?.year ?? null,
+              })
+            : undefined;
         const yearsOmitted = omitYears === true;
         const compare =
           yearsOmitted && read.compare

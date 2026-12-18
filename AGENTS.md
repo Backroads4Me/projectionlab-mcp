@@ -76,9 +76,17 @@ checks on Node 22 for every pull request and push to `main`.
 - `src/planSettings.ts`: the plan settings (`variables`, `montecarlo`,
   `withdrawalStrategy`) that `get_plan_settings` and the reports read and
   `update_plan_settings` changes.
+- `src/planAudit.ts`: deterministic checks for common ProjectionLab modeling
+  pitfalls behind `projectionlab_audit_plan`; it reads stored fields and runs
+  no projection.
+- `src/projectionSummary.ts`: deterministic rollups, shortfall extremes and
+  milestone-bounded phases for `get_projection`. These are arithmetic over
+  ProjectionLab's returned yearly rows, scoped to the returned year window,
+  not an independent projection.
 - `src/clonePlan.ts`: builds and verifies the plan copy for `clone_plan`.
 - `src/deletePlan.ts`: selects the plan for `delete_plan` by exact plan ID
-  only, removes it, and verifies the removal.
+  only, refuses the plan open in the page and the workspace baseline, removes
+  it, and verifies the removal.
 - `src/currentFinances.ts`: ProjectionLab 5 Current Finances account records
   (`account`, `debt`, `real-asset`), their lookups, and their shape checks.
 - `src/realEstate.ts`: the labeled real-asset block (value, secured debts,
@@ -135,6 +143,12 @@ checks on Node 22 for every pull request and push to `main`.
 - `src/tools/*`: one file per tool or closely related group (`restore.ts`,
   `snapshots.ts`, `projection.ts` for the three results tools); each exports
   a `register…Tool(s)(server, …)`.
+- `src/tools/auditPlan.ts`: the `projectionlab_audit_plan` read-only wrapper
+  around `planAudit`.
+- `src/tools/updateAccountBalances.ts`: the batched Current Finances balance
+  update with one snapshot and a net-worth delta.
+- `src/tools/readExportSlice.ts`: reads character or JSON-path slices of the
+  export files that large tool results spill under the exports folder.
 - `src/resources/*`: MCP resources (`app-map`, `data-model`, `guide`, `knowledge`, `plan-data`, `summary`).
 - `src/prompts/index.ts`: analysis prompt templates.
 - `skills/projectionlab/SKILL.md`: the agent guide for *users* of the server,
@@ -196,8 +210,10 @@ checks on Node 22 for every pull request and push to `main`.
 - `readStores` responses pass through `redactSecrets(result, { byName: true })`
   in `ExtensionBridge` before any interpreter sees them, complementing the
   in-page secret-name drop and API-key scrub in `src/storeReader.js`.
-- The results tools read only what ProjectionLab computed and never compute
-  a figure themselves.
+- The results tools read only what ProjectionLab computed and never run an
+  independent projection. Their rollups, phases and net-worth arithmetic are
+  sums or differences over the projection rows ProjectionLab returned, scoped
+  to the returned year window.
 - Only one browser executor connects at a time; competing connections are
   answered with `BUSY` and stand by without disrupting the active session.
 - **Never** print, log, or persist `PL_API_KEY`. Anything written to disk

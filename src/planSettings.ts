@@ -8,7 +8,8 @@ import {
   type AddressableValue,
   type PathValueChange,
 } from "./pathPatch.js";
-import { NOT_REPORTED, type PlanObj } from "./plans.js";
+import { NOT_REPORTED, resolveMilestoneId, type PlanObj } from "./plans.js";
+import { householdPersonIds } from "./eventFields.js";
 
 export const PLAN_SETTING_SECTIONS = [
   "variables",
@@ -19,6 +20,15 @@ export const PLAN_SETTING_SECTIONS = [
 export type PlanSettingSection = (typeof PLAN_SETTING_SECTIONS)[number];
 export type PlanSetting = AddressableValue;
 export type PlanSettingChange = PathValueChange;
+
+/** Plan context needed to resolve the parts of a timing reference that name
+ * other objects: milestone names resolve to the plan's milestone ids, and an
+ * age's personId is checked against the plan's household when it is readable. */
+export interface PlanSettingChangeContext {
+  milestones?: ReadonlyMap<string, string>;
+  planName?: unknown;
+  household?: PlanObj;
+}
 
 const ADVANCED_RATE_SCHEDULES = new Set([
   "inflationCustom",
@@ -51,12 +61,13 @@ export function applyPlanSettingChanges(
   sectionData: unknown,
   incoming: Record<string, unknown>,
   section?: PlanSettingSection,
+  context: PlanSettingChangeContext = {},
 ): {
   updated: Record<string, unknown>;
   changes: Record<string, PlanSettingChange>;
 } {
   if (section === "variables") {
-    const result = applyVariableSettingChanges(sectionData, incoming);
+    const result = applyVariableSettingChanges(sectionData, incoming, context);
     if (
       Object.keys(result.changes).some(
         (path) => path === "flexSpending" || path === "flexSpending.points" || path.startsWith("flexSpending.points."),
@@ -117,6 +128,7 @@ export const CREATABLE_SETTING_FIELDS: Readonly<Record<string, CreatableSettingR
 const TIMING_TYPES = ["keyword", "milestone", "year", "date", "age"] as const;
 const KEYWORD_VALUES = ["now", "beforeCurrentYear", "endOfPlan"] as const;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const YEAR_PATTERN = /^\d{4}-01-01$/;
 const TIMING_PARENTS = [
   "rothConversionStrategy",
   "taxStrategy",
@@ -134,73 +146,201 @@ function invalidSetting(path: string, detail: string, hint: string): ProjectionL
   return new ProjectionLabError("INVALID_INPUT", `${path}: ${detail}`, hint);
 }
 
-function timingRefusal(path: string, value: unknown): ProjectionLabError | null {
+const TIMING_FIELDS: Readonly<Record<(typeof TIMING_TYPES)[number], readonly string[]>> = {
+  keyword: ["type", "value", "modifier"],
+  milestone: ["type", "value", "modifier"],
+  year: ["type", "value"],
+  date: ["type", "value"],
+  age: ["type", "years", "value", "personId", "precision", "modifier"],
+};
+
+const TIMING_HINT =
+  'Use { "type": "age", "personId": "me", "years": 65, "precision": "yearly", "modifier": "include" }, ' +
+  '{ "type": "keyword", "value": "endOfPlan", "modifier": "include" }, ' +
+  '{ "type": "milestone", "value": "<milestone id or name>", "modifier": "include" }, or ' +
+  '{ "type": "year", "value": "2050-01-01" }';
+
+function timingKeyRefusal(
+  path: string,
+  value: Record<string, unknown>,
+  type: (typeof TIMING_TYPES)[number],
+): ProjectionLabError | null {
+  const allowed = TIMING_FIELDS[type];
+  const extra = Object.keys(value).filter((key) => !allowed.includes(key));
+  if (extra.length === 0) return null;
+  return invalidSetting(
+    path,
+    `${type} timing has unsupported field(s): ${extra.join(", ")}`,
+    `Allowed fields for ${type} timing: ${allowed.join(", ")}`,
+  );
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function keywordModifierRefusal(
+  path: string,
+  modifier: unknown,
+): ProjectionLabError | null {
+  if (modifier === "include" || isFiniteNumber(modifier)) return null;
+  return invalidSetting(
+    path,
+    "keyword timing modifier must be \"include\" or a finite number of years",
+    'Use "include" or a whole offset such as -2',
+  );
+}
+
+function milestoneModifierRefusal(
+  path: string,
+  modifier: unknown,
+): ProjectionLabError | null {
+  if (modifier === "include" || modifier === "exclude" || isFiniteNumber(modifier)) return null;
+  return invalidSetting(
+    path,
+    "milestone timing modifier must be \"include\", \"exclude\" or a finite number of years",
+    'Use "include", "exclude" or an offset such as -2',
+  );
+}
+
+function ageModifierRefusal(path: string, modifier: unknown): ProjectionLabError | null {
+  if (modifier === "include" || modifier === "exclude") return null;
+  return invalidSetting(
+    path,
+    "age timing modifier must be \"include\" or \"exclude\"",
+    'Use "include" or "exclude"',
+  );
+}
+
+/**
+ * A timing reference in the exact shape ProjectionLab stores. Accepts the
+ * legacy age alias `value` for `years`, fills the picker defaults, resolves a
+ * milestone name or id to the plan's milestone id, and refuses fields the
+ * app's timing objects do not carry.
+ */
+function normalizeTiming(
+  path: string,
+  value: unknown,
+  context: PlanSettingChangeContext,
+): Record<string, unknown> {
   if (!isPlainObject(value)) {
-    return invalidSetting(
+    throw invalidSetting(
       path,
-      "must be a timing object such as { \"type\": \"age\", \"value\": 65 }",
-      'Pass a plain object with "type" one of keyword, milestone, year, date or age',
+      "must be a timing object",
+      TIMING_HINT,
     );
   }
   const type = value.type;
   if (typeof type !== "string" || !(TIMING_TYPES as readonly string[]).includes(type)) {
-    return invalidSetting(
+    throw invalidSetting(
       path,
       `timing type must be one of ${TIMING_TYPES.join(", ")}`,
-      'Use { "type": "keyword", "value": "now" } or { "type": "age", "value": 65 }',
+      TIMING_HINT,
     );
   }
+  const timingType = type as (typeof TIMING_TYPES)[number];
+  const keyRefusal = timingKeyRefusal(path, value, timingType);
+  if (keyRefusal) throw keyRefusal;
+
   if (type === "keyword") {
     if (typeof value.value !== "string" || !(KEYWORD_VALUES as readonly string[]).includes(value.value)) {
-      return invalidSetting(
+      throw invalidSetting(
         path,
         `keyword timing value must be one of ${KEYWORD_VALUES.join(", ")}`,
         'Use { "type": "keyword", "value": "now" }',
       );
     }
+    let modifier = value.modifier;
+    if (modifier !== undefined) {
+      const refusal = keywordModifierRefusal(path, modifier);
+      if (refusal) throw refusal;
+    } else {
+      modifier = value.value === "beforeCurrentYear" ? undefined : "include";
+    }
+    if (value.value === "beforeCurrentYear" && modifier === "include") modifier = undefined;
+    return modifier === undefined
+      ? { type: "keyword", value: value.value }
+      : { type: "keyword", value: value.value, modifier };
   } else if (type === "milestone") {
     if (typeof value.value !== "string" || value.value.trim().length === 0) {
-      return invalidSetting(
+      throw invalidSetting(
         path,
         "milestone timing needs a non-empty milestone value",
         'Use { "type": "milestone", "value": "<milestone id>" }',
       );
     }
+    if (value.modifier !== undefined) {
+      const refusal = milestoneModifierRefusal(path, value.modifier);
+      if (refusal) throw refusal;
+    }
+    return {
+      type: "milestone",
+      value: resolveMilestoneId(
+        context.milestones ?? new Map<string, string>(),
+        value.value,
+        context.planName,
+      ),
+      modifier: value.modifier ?? "include",
+    };
   } else if (type === "year" || type === "date") {
-    if (typeof value.value !== "string" || !DATE_PATTERN.test(value.value)) {
-      return invalidSetting(
+    const pattern = type === "year" ? YEAR_PATTERN : DATE_PATTERN;
+    if (typeof value.value !== "string" || !pattern.test(value.value)) {
+      throw invalidSetting(
         path,
-        `${type} timing value must be a date string matching YYYY-MM-DD`,
-        `Use { "type": "${type}", "value": "2050-01-01" }`,
+        type === "year"
+          ? "year timing value must be a date string matching YYYY-01-01"
+          : "date timing value must be a date string matching YYYY-MM-DD",
+        `Use { "type": "${type}", "value": "2050-${type === "year" ? "01" : "06"}-01" }`,
       );
     }
+    return { type, value: value.value };
   } else {
-    const years = value.years ?? value.value;
-    if (typeof years !== "number" || !Number.isFinite(years)) {
-      return invalidSetting(
+    if (hasOwn(value, "years") && hasOwn(value, "value")) {
+      throw invalidSetting(
         path,
-        "age timing needs a finite number in years (or value)",
-        'Use { "type": "age", "value": 65 }',
+        "age timing carries both years and value",
+        'Pass years, or the legacy value alias, not both',
       );
     }
-    if (hasOwn(value, "years") && typeof value.years !== "number") {
-      return invalidSetting(path, "age timing years must be a finite number", 'Use { "type": "age", "years": 65 }');
+    const years = value.years ?? value.value;
+    if (!isFiniteNumber(years)) {
+      throw invalidSetting(
+        path,
+        "age timing needs a finite number in years",
+        'Use { "type": "age", "personId": "me", "years": 65, "precision": "yearly", "modifier": "include" }',
+      );
     }
-    if (hasOwn(value, "personId") && typeof value.personId !== "string") {
-      return invalidSetting(path, "age timing personId must be a string", 'Omit personId or use "me"');
+    const personId = value.personId ?? "me";
+    if (typeof personId !== "string" || personId.trim().length === 0) {
+      throw invalidSetting(path, "age timing personId must be a non-empty string", 'Use "me" or a household person id');
     }
-    if (hasOwn(value, "modifier") && typeof value.modifier !== "string" && typeof value.modifier !== "number") {
-      return invalidSetting(path, "age timing modifier must be a string or number", 'Use "include", "exclude" or 0');
+    const personIds = householdPersonIds(context.household);
+    if (personIds && !personIds.includes(personId)) {
+      throw invalidSetting(
+        path,
+        `age timing names personId "${personId}", which is not a household person (${personIds.join(", ")})`,
+        "Use a household person id from Current Finances, or the plan's own Starting Conditions when it is custom",
+      );
     }
+    const precision = value.precision ?? "yearly";
+    if (precision !== "yearly") {
+      throw invalidSetting(path, 'age timing precision must be "yearly"', 'Use "yearly"');
+    }
+    const modifier = value.modifier ?? "include";
+    const modifierRefusal = ageModifierRefusal(path, modifier);
+    if (modifierRefusal) throw modifierRefusal;
+    return { type: "age", personId, years, precision, modifier };
   }
-  return null;
 }
 
-function validateCreatableValue(path: string, rule: CreatableSettingRule, value: unknown): unknown {
+function validateCreatableValue(
+  path: string,
+  rule: CreatableSettingRule,
+  value: unknown,
+  context: PlanSettingChangeContext,
+): unknown {
   if (rule.kind === "timing") {
-    const refusal = timingRefusal(path, value);
-    if (refusal) throw refusal;
-    return value;
+    return normalizeTiming(path, value, context);
   }
   if (rule.kind === "positive") {
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
@@ -308,6 +448,7 @@ function recordChange(
 function applyVariableSettingChanges(
   sectionData: unknown,
   incoming: Record<string, unknown>,
+  context: PlanSettingChangeContext,
 ): {
   updated: Record<string, unknown>;
   changes: Record<string, PlanSettingChange>;
@@ -405,7 +546,7 @@ function applyVariableSettingChanges(
         updated = withParent(updated, parentName, next);
         continue;
       }
-      const validated = validateCreatableValue(path, rule, value);
+      const validated = validateCreatableValue(path, rule, value, context);
       assertTimeRangePair(prefix, normalized, updated);
       const { parentName, parent } = parentObjectFor(updated, path);
       const before = hasOwn(parent, key) ? parent[key] : ABSENT_VALUE;
@@ -438,7 +579,7 @@ function applyVariableSettingChanges(
       updated = withParent(updated, parentName, next);
       continue;
     }
-    const validated = validateCreatableValue(path, rule, value);
+    const validated = validateCreatableValue(path, rule, value, context);
     const { parentName, parent } = parentObjectFor(updated, path);
     const key = leafKeyOf(path);
     const before = hasOwn(parent, key) ? parent[key] : ABSENT_VALUE;

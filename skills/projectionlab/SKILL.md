@@ -163,8 +163,10 @@ disagree.
   `projectionlab_select_plan` the clone and read
   `projectionlab_get_projection`. (5) Compare `finalNetWorth`,
   `rollups.totals.taxes`, `rollups.shortfallYears`, and
-  `rollups.extremes.minLiquidNetWorth`. (6) Offer to keep the clone, apply the
-  change to the main plan, or `projectionlab_delete_plan` the scratch clone.
+  `rollups.extremes.minLiquidNetWorth`. (6) Select the main plan again with
+  `projectionlab_select_plan`, then offer to keep the clone, apply the change
+  to the main plan, or `projectionlab_delete_plan` the scratch clone;
+  deletion refuses the plan open on the page.
 - **Early-Retirement ACA-to-Medicare Bridge Playbook.** Run
   `projectionlab_audit_plan`; inspect `subsidies.acaMagi` and
   `subsidies.acaSubsidies` in pre-65 years; compare
@@ -381,8 +383,10 @@ tab. None needs "Enable agent plan edits", because none changes plan data.
   outcome, net worth at retirement and at the end of the plan, a yearly table
   (net worth, liquid net worth, income, spending, taxes, shortfall, and any
   `fields` asked for), rollups and milestone years, sorted by year. The
-  `rollups` field carries lifetime totals, `shortfallYears` and `extremes`
-  (lowest net worth and liquid net worth, highest taxes and spending).
+  `rollups` and `phases` cover the returned year window (all plan years when
+  neither `fromYear` nor `toYear` is set): `rollups` has totals for income,
+  spending, taxes and shortfall, plus `shortfallYears` and `extremes` (lowest
+  net worth and liquid net worth, highest taxes and spending).
   `groupByPhase: true` adds milestone-bounded `phases`; with
   `omitYears: true` and `groupByPhase: true`, the raw yearly rows are omitted.
   `milestones` holds the plan's milestones and the events ProjectionLab marks
@@ -406,8 +410,9 @@ Using them:
 
 - Only the plan open in ProjectionLab has results. A `planId` for another
   plan is refused with `PLAN_NOT_ACTIVE`. Call `projectionlab_select_plan`
-  (by plan ID or name) to switch the active plan in the tab—no "Enable agent
-  plan edits" or `confirm` step needed—noting that switching plans resets any
+  (by plan ID or name) to switch the active plan in the tab, with no "Enable
+  agent plan edits" or `confirm` step needed, noting that switching plans
+  resets any
   unsaved in-session Chance of Success results for the previous plan.
 - Figures are in the units the user's charts show: `dollars` is `today` or
   `future`.
@@ -447,7 +452,9 @@ Using them:
 - **Always returned yearly columns:** `year`, `age`, `spouseAge`,
   `netWorth`, `liquidNetWorth`, `income`, `spending`, `taxes`, and
   `shortfall`; the result also carries `rollups` (`totals`, `shortfallYears`,
-  `extremes`).
+  `extremes`). Rollups and phases cover only the returned year window: all plan
+  years when neither `fromYear` nor `toYear` is set, and only the requested
+  range otherwise.
 - **Summary metric totals:** a bare metric key returns that chart metric's
   total: `"investableAssets"`, `"netIncome"`, `"effectiveTaxRate"`, `"wr"`
   (withdrawal rate), `"savingsRate"`, `"drawdown"`.
@@ -455,8 +462,8 @@ Using them:
   items (`id`, `name`, `type`, `section`, `amount`) whose id is the selector
   or starts with `"selector:"`, or whose type is the selector;
   `"category.*"` returns all populated items. Examples:
-  `"income.rothConversions"`, `"income.social-security"`, `"income.*"`,
-  `"expenses.health-care"`, `"expenses.medicare"`, `"expenses.*"`,
+  `"income.rothConversions"`, `"income.*"`,
+  `"expenses.health-care"`, `"expenses.*"`,
   `"subsidies.acaSubsidies"`, `"subsidies.acaMagi"`,
   `"subsidies.federalPovertyLevelPercent"`,
   `"taxableIncome.acaPremiumTaxCredit"`, `"taxes.*"`.
@@ -599,11 +606,11 @@ These traits of the ProjectionLab 5 data show through the tools:
   starts; `"today$"` inflates at baseline inflation, and `"$"` is an actual
   future-dollar amount, not today's dollars.
 - **Dynamic strategy vs. manual Roth conversions.** Automated
-  `variables.rothConversionStrategy` + `variables.taxStrategy` recalculates
-  conversions dynamically inside every Monte Carlo trial, stopping at bracket,
-  ACA, IRMAA and NIIT ceilings in good or bad markets. Manual per-account
-  `accounts.events[].rothConversions` schedules convert fixed amounts
-  regardless of market crashes unless paired carefully.
+  `variables.rothConversionStrategy` + `variables.taxStrategy` follows the
+  plan's bracket, ceiling and time-range settings instead of fixed year-by-year
+  conversion amounts. Manual per-account `accounts.events[].rothConversions`
+  schedules convert fixed amounts unless paired carefully; compare projected
+  outcomes rather than assuming either approach is better.
 
 ## Changing the plan
 
@@ -806,9 +813,12 @@ the bond share follows the plan's bond rates, so check the effect with
 To explore a what-if without touching the original, clone the plan first and
 patch the copy.
 
-`projectionlab_delete_plan` takes an exact plan ID only, never a name, and
-refuses the last remaining plan. Its snapshot lets
-`projectionlab_rollback` restore the deleted plan.
+`projectionlab_delete_plan` takes an exact plan ID only, never a name. It
+refuses the last remaining plan, the plan open on the page (read from
+ProjectionLab, not from workspace settings), and the workspace's baseline
+(Main) plan. Switch the page away with `projectionlab_select_plan` before
+deleting the open plan. Its snapshot lets `projectionlab_rollback` restore the
+deleted plan.
 
 `projectionlab_restore_current_finances`, `projectionlab_restore_plans` and
 `projectionlab_restore_settings` replace an entire data area. Use them only when the user wants exactly that.
@@ -1015,7 +1025,9 @@ at 60."
 
 1. `projectionlab_describe_schema` gives the plan's exact id, such as
    `plan_abc123`. Deletion accepts only that id, never a name, and refuses the
-   last remaining plan.
+   last remaining plan, the plan open on the page and the workspace's baseline
+   (Main) plan. If the target is open, switch to another plan with
+   `projectionlab_select_plan` first.
 2. `projectionlab_delete_plan` with `{"planId": "plan_abc123"}` returns
    `dryRun: true`, the plan name and id, `planCount` such as `2 → 1`, and the
    event counts that go with the plan. Show the preview; wait for the go-ahead.

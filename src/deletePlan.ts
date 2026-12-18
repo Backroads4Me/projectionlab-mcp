@@ -20,33 +20,36 @@ function availablePlansHint(plans: unknown[]): string {
   return `Available plans:\n${available}`;
 }
 
-/** The workspace's active and baseline plan ids from an export's settings. */
-function workspacePlanIds(settings: unknown): {
-  activeId?: string;
-  baselineId?: string;
-} {
+/** The workspace's baseline plan id from an export's settings. */
+export function workspaceBaselineId(settings: unknown): string | undefined {
   if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
-    return {};
+    return undefined;
   }
   const plan = (settings as Record<string, unknown>).plan;
-  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return {};
-  const ids = plan as Record<string, unknown>;
-  return {
-    activeId: typeof ids.activeId === "string" ? ids.activeId : undefined,
-    baselineId: typeof ids.baselineId === "string" ? ids.baselineId : undefined,
-  };
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return undefined;
+  const baselineId = (plan as Record<string, unknown>).baselineId;
+  return typeof baselineId === "string" ? baselineId : undefined;
+}
+
+export interface PlanDeletionContext {
+  /** The plan open in ProjectionLab right now, read from the page rather than
+   * from workspace settings, which do not follow native plan switching. */
+  activePlanId?: string;
+  /** The workspace's baseline (Main) plan. */
+  baselineId?: string;
 }
 
 /**
  * Check `planId` against `plans` and return the plan it names. Deletion is
  * irreversible from the UI's point of view, so only an exact plan ID matches:
  * names and partial matches are refused. The last remaining plan cannot be
- * deleted, nor can the workspace's active or baseline (Main) plan.
+ * deleted, nor can the plan open in ProjectionLab or the workspace's baseline
+ * (Main) plan.
  */
 export function selectPlanForDeletion(
   plans: unknown[],
   planId: string,
-  settings?: unknown,
+  context: PlanDeletionContext = {},
 ): PlanObj {
   const objs = planObjs(plans);
   const target = objs.find((p) => planIdOf(p) === planId);
@@ -66,7 +69,7 @@ export function selectPlanForDeletion(
       "Delete a different plan, or create another one first (projectionlab_clone_plan can copy one)",
     );
   }
-  const { activeId, baselineId } = workspacePlanIds(settings);
+  const { activePlanId, baselineId } = context;
   if (planId === baselineId) {
     throw new ProjectionLabError(
       "INVALID_INPUT",
@@ -74,10 +77,10 @@ export function selectPlanForDeletion(
       "Change the Main Plan to another plan in ProjectionLab first, then delete this plan",
     );
   }
-  if (planId === activeId) {
+  if (planId === activePlanId) {
     throw new ProjectionLabError(
       "INVALID_INPUT",
-      `Plan "${String(target.name)}" is the workspace's active plan; deleting it would remove the plan ProjectionLab is currently showing`,
+      `Plan "${String(target.name)}" is open in ProjectionLab right now; deleting it would remove the plan the user is viewing`,
       "Switch to another plan first (for example with projectionlab_select_plan), then delete this plan",
     );
   }

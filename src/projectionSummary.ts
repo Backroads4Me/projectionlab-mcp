@@ -1,8 +1,9 @@
 /** Deterministic rollups and lifecycle phases for projectionlab_get_projection.
  *
  * ProjectionLab returns 40-60 yearly rows; these helpers pre-compute the
- * lifetime totals, extremes, shortfall summary and optional milestone-bounded
- * chapters so an agent does not have to add the rows up itself.
+ * totals, extremes, shortfall summary and optional milestone-bounded chapters
+ * for the returned year window, so an agent does not have to add the rows up
+ * itself. With fromYear/toYear set, these cover only that window.
  */
 
 export interface YearPoint {
@@ -198,16 +199,42 @@ function summarizePhase(label: string, rows: Row[]): ProjectionPhase | null {
   };
 }
 
-export function computePhases(rows: unknown[], milestones: unknown[]): ProjectionPhase[] {
+export interface PhaseLabelOptions {
+  /** The plan's first year, when known. A window that starts later is labeled
+   * with its actual first year instead of "Start". */
+  planStartYear?: number | null;
+  /** The plan's last year, when known. A window that ends earlier is labeled
+   * with its actual last year instead of "End of Plan". */
+  planEndYear?: number | null;
+}
+
+export function computePhases(
+  rows: unknown[],
+  milestones: unknown[],
+  options: PhaseLabelOptions = {},
+): ProjectionPhase[] {
   const yearRows = rows.filter((row): row is Row => row !== null && typeof row === "object" && !Array.isArray(row));
   const boundaries = phaseBoundaries(milestones, yearRows);
+  const windowYears = yearRows.map(rowYear).filter((year): year is number => year !== null);
+  const windowStart = windowYears.length > 0 ? Math.min(...windowYears) : null;
+  const windowEnd = windowYears.length > 0 ? Math.max(...windowYears) : null;
+  const planStart = finite(options.planStartYear);
+  const planEnd = finite(options.planEndYear);
+  const partialWindow =
+    (planStart !== null && windowStart !== null && windowStart !== planStart) ||
+    (planEnd !== null && windowEnd !== null && windowEnd !== planEnd);
+  if (windowStart === null || windowEnd === null) return [];
+
   if (boundaries.length === 0) {
-    const phase = summarizePhase("Full Plan", yearRows);
+    const label = partialWindow ? `${windowStart} to ${windowEnd}` : "Full Plan";
+    const phase = summarizePhase(label, yearRows);
     return phase ? [phase] : [];
   }
+  const firstPrefix = planStart !== null && windowStart !== planStart ? String(windowStart) : "Start";
+  const lastSuffix = planEnd !== null && windowEnd !== planEnd ? String(windowEnd) : "End of Plan";
   const ranges: { label: string; from: number; to: number }[] = [];
   const labels = boundaries.map((boundary) => boundary.label);
-  ranges.push({ label: `Start to ${labels[0]}`, from: -Infinity, to: boundaries[0].year - 1 });
+  ranges.push({ label: `${firstPrefix} to ${labels[0]}`, from: -Infinity, to: boundaries[0].year - 1 });
   for (let i = 0; i < boundaries.length - 1; i += 1) {
     ranges.push({
       label: `${labels[i]} to ${labels[i + 1]}`,
@@ -215,7 +242,7 @@ export function computePhases(rows: unknown[], milestones: unknown[]): Projectio
       to: boundaries[i + 1].year - 1,
     });
   }
-  ranges.push({ label: `${labels[labels.length - 1]} to End of Plan`, from: boundaries[boundaries.length - 1].year, to: Infinity });
+  ranges.push({ label: `${labels[labels.length - 1]} to ${lastSuffix}`, from: boundaries[boundaries.length - 1].year, to: Infinity });
 
   const phases: ProjectionPhase[] = [];
   for (const range of ranges) {

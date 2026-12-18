@@ -673,7 +673,7 @@ test("optimize-tax evaluates the automated conversion strategy before manual sch
   assert.match(optimize, /variables\.taxStrategy/);
   assert.match(optimize, /before proposing a brittle manual/);
   assert.match(optimize, /accounts\.events\[\]\.rothConversions/);
-  assert.match(optimize, /Monte Carlo trial/);
+  assert.match(optimize, /bracket, ceiling and time-range settings/);
   assert.match(optimize, /ACA\/IRMAA\/NIIT guardrails/);
 });
 
@@ -698,7 +698,7 @@ test("knowledge adds gotchas, the projection fields cookbook, and planning playb
     /type:\s+"inflation\+", amount: 2/,
     /today\$/,
     /future-dollar/,
-    /Monte Carlo trial/,
+    /follows the\s+plan's bracket, ceiling and time-range settings/,
     /rothConversions/,
     /`year`, `age`, `spouseAge`/,
     /`rollups` \(`totals`,\s+`shortfallYears`,\s+`extremes`\)/,
@@ -709,9 +709,9 @@ test("knowledge adds gotchas, the projection fields cookbook, and planning playb
     /"savingsRate"/,
     /"drawdown"/,
     /"income\.rothConversions"/,
-    /"income\.social-security"/,
+    /"income\.\*"/,
     /"expenses\.health-care"/,
-    /"expenses\.medicare"/,
+    /"expenses\.\*"/,
     /"subsidies\.acaSubsidies"/,
     /"subsidies\.acaMagi"/,
     /"subsidies\.federalPovertyLevelPercent"/,
@@ -724,6 +724,7 @@ test("knowledge adds gotchas, the projection fields cookbook, and planning playb
     /Survivor \/ Single-Filer Tax Compression Playbook/,
     /projectionlab_audit_plan/,
     /projectionlab_update_account_balances/,
+    /Rollups and phases cover only the returned year window/,
   ]) {
     assert.match(KNOWLEDGE, text, String(text));
   }
@@ -750,6 +751,7 @@ test("SKILL.md summarizes the gotchas, fields cookbook, playbooks, and new tools
     /Sandbox Experiment Playbook/,
     /Early-Retirement ACA-to-Medicare Bridge Playbook/,
     /Survivor \/ Single-Filer Tax Compression Playbook/,
+    /`rollups` and `phases` cover the returned year window/,
   ]) {
     assert.match(guide, text, String(text));
   }

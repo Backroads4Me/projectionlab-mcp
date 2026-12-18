@@ -16,6 +16,7 @@ import {
 import type { Bridge } from "../bridge.js";
 import { errorResult, ProjectionLabError } from "../errors.js";
 import { toJson } from "../json.js";
+import { computePhases, computeRollups } from "../projectionSummary.js";
 import { redactSecrets } from "../redact.js";
 
 /** How often the server reads the page while it waits. Each read is its own
@@ -235,6 +236,20 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
             "Also list the start and end of every income, expense and asset event. By default `milestones` " +
               "holds the plan's milestones and the events ProjectionLab marks as key, such as running out of money.",
           ),
+        groupByPhase: z
+          .boolean()
+          .optional()
+          .describe(
+            "Group the yearly figures into lifecycle chapters bounded by the plan's key milestones, with " +
+              "per-phase totals and annual averages.",
+          ),
+        omitYears: z
+          .boolean()
+          .optional()
+          .describe(
+            "With groupByPhase=true, omit the raw yearly array and return only rollups, phases and milestones " +
+              "to save context.",
+          ),
       },
       annotations: {
         readOnlyHint: false,
@@ -243,8 +258,15 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         openWorldHint: false,
       },
     },
-    async ({ planId, afterProjection, fromYear, toYear, fields, allEvents }) => {
+    async ({ planId, afterProjection, fromYear, toYear, fields, allEvents, groupByPhase, omitYears }) => {
       try {
+        if (omitYears === true && groupByPhase !== true) {
+          throw new ProjectionLabError(
+            "INVALID_INPUT",
+            "omitYears=true requires groupByPhase=true.",
+            "Pass groupByPhase: true with omitYears: true, or omit omitYears.",
+          );
+        }
         const state = await readAppState(bridge);
         requireActivePlan(state.activePlan, planId);
         let moved = false;
@@ -283,6 +305,13 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
           });
         }
         const events = milestoneList(read.milestones, allEvents === true);
+        const rollups = computeRollups(read.years);
+        const phases = groupByPhase === true ? computePhases(read.years, read.milestones) : undefined;
+        const yearsOmitted = omitYears === true;
+        const compare =
+          yearsOmitted && read.compare
+            ? { referenceName: read.compare.referenceName, whatIf: read.compare.whatIf, type: read.compare.type }
+            : read.compare;
         return text({
           ...base,
           gated: false,
@@ -297,10 +326,12 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
           netWorthAtRetirement: read.netWorthAtRetirement,
           finalNetWorth: read.finalNetWorth,
           finalNetLegacy: read.finalNetLegacy,
-          years: read.years,
+          ...(yearsOmitted ? { yearsOmitted: true } : { years: read.years }),
+          rollups,
+          ...(phases === undefined ? {} : { phases }),
           milestones: events.milestones,
           ...(allEvents === true ? {} : { otherEvents: events.otherEvents }),
-          compare: read.compare,
+          compare,
         });
       } catch (err) {
         return errorResult(err);

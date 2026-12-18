@@ -89,7 +89,7 @@ test("a diff over the inline limit is spilled to a file with its summary", async
   assert.deepEqual(inline.comparedSections, ["plans"]);
   assert.equal(inline.from.snapshotId, saved.id);
   assert.equal(inline.sections, undefined);
-  assert.match(inline.hint, /Read the file/);
+  assert.match(inline.hint, /read_export_slice/);
   assert.equal(
     inline.filePath,
     join(homedir(), ".projectionlab-mcp", "exports", inline.filePath.split("/").pop()),

@@ -36,7 +36,8 @@ export async function textOrFile(
       truncated: true,
       reason: `Result is ${text.length} chars, larger than the ${FILE_THRESHOLD} char inline limit`,
       filePath,
-      hint: "Read the file with offset/limit or jq for the parts you need",
+      hint:
+        "Read slices or JSON paths with projectionlab_read_export_slice, or read filePath directly with offset/limit or jq if local file tools are available",
       ...summary,
     },
   );

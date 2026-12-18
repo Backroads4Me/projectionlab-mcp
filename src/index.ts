@@ -25,6 +25,7 @@ import { registerPlanReportTool } from "./tools/planReport.js";
 import { registerGetCurrentFinancesTool } from "./tools/getCurrentFinances.js";
 import { registerDiffTool } from "./tools/diff.js";
 import { registerUpdateAccountTool } from "./tools/updateAccount.js";
+import { registerUpdateAccountBalancesTool } from "./tools/updateAccountBalances.js";
 import { registerUpdatePlanSectionTool } from "./tools/updatePlanSection.js";
 import { registerUpdatePlanEventTool } from "./tools/updatePlanEvent.js";
 import { registerAddPlanEventTool } from "./tools/addPlanEvent.js";
@@ -96,6 +97,7 @@ async function main() {
 
   // Register write tools
   registerUpdateAccountTool(server, bridge, snapshots);
+  registerUpdateAccountBalancesTool(server, bridge, snapshots);
   registerUpdatePlanSectionTool(server, bridge, snapshots);
   registerUpdatePlanEventTool(server, bridge, snapshots);
   registerAddPlanEventTool(server, bridge, snapshots);

@@ -144,6 +144,28 @@ export function accountChangeSummary(input: {
   return render(`${what}:`, fieldChangeLines("accounts", input.changes), BACKUP);
 }
 
+/** One batch balance update across several Current Finances accounts. */
+export function accountBalancesBatchSummary(input: {
+  accounts: {
+    accountName: unknown;
+    kind?: string;
+    changes: Record<string, SummaryFieldChange>;
+  }[];
+}): string {
+  const changed = input.accounts.filter(
+    (account) => Object.keys(account.changes).length > 0,
+  );
+  if (changed.length === 0) {
+    return `Current Finances account balances: ${NO_CHANGE}`;
+  }
+  const lines = input.accounts.map((account) => {
+    const what = `Current Finances ${ownWord(KIND_WORDS, account.kind ?? "") ?? "account"} ${quoted(account.accountName)}`;
+    if (Object.keys(account.changes).length === 0) return `${what}: ${NO_CHANGE}`;
+    return `${what}: ${fieldChangeLines("accounts", account.changes).join("; ")}`;
+  });
+  return render(`Updating ${changed.length} Current Finances account(s):`, lines, BACKUP);
+}
+
 /** The event fields that hold when an event starts and ends, with their
  * words. */
 const TIMING_FIELDS: readonly [string, string][] = [

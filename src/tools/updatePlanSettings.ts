@@ -37,7 +37,14 @@ export function registerUpdatePlanSettingsTool(
         "Paths come from projectionlab_get_plan_settings and may address nested fields, such as " +
         '"estate.enabled". Sibling values are preserved server-side. Unknown paths and JSON type ' +
         "changes are rejected, and values outside an observed field's allowed values are refused; " +
-        "see projectionlab://data-model for units and allowed values. When confirm is false (default), returns a dry-run diff. When " +
+        "see projectionlab://data-model for units and allowed values. In variables it may also create " +
+        "optional settings ProjectionLab omits until toggled: rothConversionStrategy and " +
+        "gainHarvestingStrategy maxAnnualAmount/maxAnnualGain, capGainsBracketRate, sourceAccountIds; " +
+        "taxStrategy bracketRate/incomeThreshold/incomeThresholdType/enabled; usDependentCareCredit; " +
+        "and the start/end time-range pairs for rothConversionStrategy, taxStrategy, " +
+        "gainHarvestingStrategy, drawdownBlendingStrategy and flexSpending. Pairs need both start " +
+        "and end together; pass null to clear caps and to remove a time-range pair (both null). " +
+        "When confirm is false (default), returns a dry-run diff. When " +
         "confirm is true, auto-snapshots all plans, restores the patched plan, and verifies each value.",
       inputSchema: {
         planIdentifier: z
@@ -53,7 +60,7 @@ export function registerUpdatePlanSettingsTool(
         changes: z
           .record(z.string(), z.unknown())
           .describe(
-            'Dot-path to value map, e.g. { "inflation": 3, "estate.enabled": true }. Every path must already exist and retain its current JSON type. Rates use the scale of the current value: most are percentage points (inflation 3 means 3%), some are fractions (taxStrategy.bracketRate 0.22 means 22%).',
+            'Dot-path to value map, e.g. { "inflation": 3, "estate.enabled": true }. Every path must already exist or be one of the creatable optional variables paths, and retain its current JSON type. Pass null to clear an optional cap or to remove a time-range pair (both start and end). Rates use the scale of the current value: most are percentage points (inflation 3 means 3%), some are fractions (taxStrategy.bracketRate 0.22 means 22%, so not 22).',
           ),
         confirm: z
           .boolean()

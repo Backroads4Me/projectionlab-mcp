@@ -419,6 +419,142 @@ test("flexSpending.points refuses rules ProjectionLab's editor could not store",
   }
 });
 
+const variablesWith = (variables) => ({ taxStrategy: { enabled: true }, rothConversionStrategy: { enabled: true }, gainHarvestingStrategy: { enabled: true }, drawdownBlendingStrategy: {}, flexSpending: {}, ...variables });
+
+test("optional numeric caps can be created, updated, cleared and verified", () => {
+  const original = { variables: variablesWith({}) };
+  const created = applyPlanSettingChanges(
+    original.variables,
+    { "rothConversionStrategy.maxAnnualAmount": 25000 },
+    "variables",
+  );
+  assert.equal(created.updated.rothConversionStrategy.maxAnnualAmount, 25000);
+  assert.deepEqual(created.changes, {
+    "rothConversionStrategy.maxAnnualAmount": { before: "[ABSENT]", after: 25000 },
+  });
+  assert.deepEqual(findPathChangeMismatches(created.updated, created.changes, PLAN_SETTING_CONTEXT), []);
+
+  const updated = applyPlanSettingChanges(
+    created.updated,
+    { "rothConversionStrategy.maxAnnualAmount": 30000 },
+    "variables",
+  );
+  assert.deepEqual(updated.changes, {
+    "rothConversionStrategy.maxAnnualAmount": { before: 25000, after: 30000 },
+  });
+  assert.deepEqual(findPathChangeMismatches(updated.updated, updated.changes, PLAN_SETTING_CONTEXT), []);
+
+  const cleared = applyPlanSettingChanges(
+    updated.updated,
+    { "rothConversionStrategy.maxAnnualAmount": null },
+    "variables",
+  );
+  assert.equal(Object.hasOwn(cleared.updated.rothConversionStrategy, "maxAnnualAmount"), false);
+  assert.deepEqual(cleared.changes, {
+    "rothConversionStrategy.maxAnnualAmount": { before: 30000, after: "[ABSENT]" },
+  });
+  assert.deepEqual(findPathChangeMismatches(cleared.updated, cleared.changes, PLAN_SETTING_CONTEXT), []);
+  // A re-read that still holds a non-null value is a mismatch; absent or null verifies.
+  assert.equal(
+    findPathChangeMismatches(
+      { rothConversionStrategy: { maxAnnualAmount: 30000 } },
+      cleared.changes,
+      PLAN_SETTING_CONTEXT,
+    ).length,
+    1,
+  );
+  assert.deepEqual(
+    findPathChangeMismatches(
+      { rothConversionStrategy: { maxAnnualAmount: null } },
+      cleared.changes,
+      PLAN_SETTING_CONTEXT,
+    ),
+    [],
+  );
+});
+
+test("time-range pairs must be created and removed together", () => {
+  const original = variablesWith({});
+  const created = applyPlanSettingChanges(
+    original,
+    {
+      "taxStrategy.start": { type: "keyword", value: "beforeCurrentYear" },
+      "taxStrategy.end": { type: "age", value: 70 },
+    },
+    "variables",
+  );
+  assert.deepEqual(created.updated.taxStrategy.start, { type: "keyword", value: "beforeCurrentYear" });
+  assert.deepEqual(created.updated.taxStrategy.end, { type: "age", value: 70 });
+  assert.deepEqual(findPathChangeMismatches(created.updated, created.changes, PLAN_SETTING_CONTEXT), []);
+
+  assert.throws(
+    () => applyPlanSettingChanges(original, { "taxStrategy.start": { type: "keyword", value: "now" } }, "variables"),
+    (err) => err.code === "INVALID_INPUT" && /both .*start and .*end/i.test(err.message),
+  );
+  assert.throws(
+    () => applyPlanSettingChanges(created.updated, { "taxStrategy.start": null }, "variables"),
+    (err) => err.code === "INVALID_INPUT" && /both .*start and .*end.*null/i.test(err.message),
+  );
+  const removed = applyPlanSettingChanges(
+    created.updated,
+    { "taxStrategy.start": null, "taxStrategy.end": null },
+    "variables",
+  );
+  assert.equal(Object.hasOwn(removed.updated.taxStrategy, "start"), false);
+  assert.equal(Object.hasOwn(removed.updated.taxStrategy, "end"), false);
+  assert.deepEqual(findPathChangeMismatches(removed.updated, removed.changes, PLAN_SETTING_CONTEXT), []);
+});
+
+test("optional bracket rate must be a decimal fraction", () => {
+  assert.throws(
+    () => applyPlanSettingChanges(variablesWith({}), { "taxStrategy.bracketRate": 22 }, "variables"),
+    (err) =>
+      err.code === "INVALID_INPUT" &&
+      /decimal fraction from 0 to 1/.test(err.message) &&
+      /0\.22 for 22%/.test(err.message),
+  );
+  const accepted = applyPlanSettingChanges(
+    variablesWith({}),
+    { "taxStrategy.bracketRate": 0.22, "gainHarvestingStrategy.capGainsBracketRate": 0.15 },
+    "variables",
+  );
+  assert.equal(accepted.updated.taxStrategy.bracketRate, 0.22);
+  assert.equal(accepted.updated.gainHarvestingStrategy.capGainsBracketRate, 0.15);
+});
+
+test("optional account filters, switches and missing parents behave as specified", () => {
+  const created = applyPlanSettingChanges(
+    variablesWith({}),
+    {
+      "rothConversionStrategy.sourceAccountIds": ["acct-1", "acct-2"],
+      usDependentCareCredit: true,
+      "taxStrategy.incomeThresholdType": "$",
+    },
+    "variables",
+  );
+  assert.deepEqual(created.updated.rothConversionStrategy.sourceAccountIds, ["acct-1", "acct-2"]);
+  assert.equal(created.updated.usDependentCareCredit, true);
+  assert.equal(created.updated.taxStrategy.incomeThresholdType, "$");
+
+  const cleared = applyPlanSettingChanges(
+    created.updated,
+    { "rothConversionStrategy.sourceAccountIds": null },
+    "variables",
+  );
+  assert.equal(cleared.updated.rothConversionStrategy.sourceAccountIds, null);
+  assert.equal(cleared.changes["rothConversionStrategy.sourceAccountIds"].after, null);
+  assert.deepEqual(findPathChangeMismatches(cleared.updated, cleared.changes, PLAN_SETTING_CONTEXT), []);
+
+  assert.throws(
+    () => applyPlanSettingChanges({}, { "rothConversionStrategy.maxAnnualAmount": 1000 }, "variables"),
+    (err) => err.code === "INVALID_INPUT" && /parent object "rothConversionStrategy"/.test(err.message),
+  );
+  assert.throws(
+    () => applyPlanSettingChanges(variablesWith({}), { "taxStrategy.enabled": null }, "variables"),
+    (err) => err.code === "INVALID_INPUT" && /cannot be cleared with null/.test(err.message),
+  );
+});
+
 test("an indexed write into flexSpending.points is checked against the whole array", () => {
   const variables = flexVariables();
   variables.flexSpending.points.push({ x: -10, y: -10 });

@@ -2,7 +2,9 @@ import { ProjectionLabError } from "./errors.js";
 import { exportSections } from "./layout.js";
 import {
   applyExistingPathChanges,
+  ABSENT_VALUE,
   listAddressableValues,
+  normalizePathKeys,
   type AddressableValue,
   type PathValueChange,
 } from "./pathPatch.js";
@@ -53,25 +55,406 @@ export function applyPlanSettingChanges(
   updated: Record<string, unknown>;
   changes: Record<string, PlanSettingChange>;
 } {
+  if (section === "variables") {
+    const result = applyVariableSettingChanges(sectionData, incoming);
+    if (
+      Object.keys(result.changes).some(
+        (path) => path === "flexSpending" || path === "flexSpending.points" || path.startsWith("flexSpending.points."),
+      )
+    ) {
+      const flex = result.updated.flexSpending;
+      const refusal = flexSpendingPointsRefusal(
+        flex && typeof flex === "object" ? (flex as PlanObj).points : undefined,
+      );
+      if (refusal) throw refusal;
+    }
+    return result;
+  }
   const result = applyExistingPathChanges(
     sectionData,
     incoming,
     PLAN_SETTING_CONTEXT,
     section,
   );
-  if (
-    section === "variables" &&
-    Object.keys(result.changes).some(
-      (path) => path === "flexSpending" || path === "flexSpending.points" || path.startsWith("flexSpending.points."),
-    )
-  ) {
-    const flex = result.updated.flexSpending;
-    const refusal = flexSpendingPointsRefusal(
-      flex && typeof flex === "object" ? (flex as PlanObj).points : undefined,
-    );
-    if (refusal) throw refusal;
-  }
   return result;
+}
+
+type CreatableSettingRule =
+  | { kind: "positive"; clearable?: boolean }
+  | { kind: "fraction"; clearable?: boolean }
+  | { kind: "threshold"; clearable?: boolean }
+  | { kind: "choice"; choices: readonly string[]; clearable?: boolean }
+  | { kind: "boolean"; clearable?: boolean }
+  | { kind: "accountIds"; clearable?: boolean }
+  | { kind: "timing"; clearable?: boolean };
+
+/** Optional `variables` paths ProjectionLab omits until first toggled, which
+ * `update_plan_settings` may create and (where noted) clear. Parent objects
+ * must already exist in plan.variables. */
+export const CREATABLE_SETTING_FIELDS: Readonly<Record<string, CreatableSettingRule>> = {
+  "rothConversionStrategy.maxAnnualAmount": { kind: "positive", clearable: true },
+  "gainHarvestingStrategy.maxAnnualGain": { kind: "positive", clearable: true },
+  "taxStrategy.bracketRate": { kind: "fraction", clearable: false },
+  "gainHarvestingStrategy.capGainsBracketRate": { kind: "fraction", clearable: true },
+  "taxStrategy.incomeThreshold": { kind: "threshold" },
+  "taxStrategy.incomeThresholdType": { kind: "choice", choices: ["today$", "$"] },
+  "taxStrategy.enabled": { kind: "boolean" },
+  "usDependentCareCredit": { kind: "boolean" },
+  "rothConversionStrategy.sourceAccountIds": { kind: "accountIds" },
+  "gainHarvestingStrategy.sourceAccountIds": { kind: "accountIds" },
+  "rothConversionStrategy.start": { kind: "timing" },
+  "rothConversionStrategy.end": { kind: "timing" },
+  "taxStrategy.start": { kind: "timing" },
+  "taxStrategy.end": { kind: "timing" },
+  "gainHarvestingStrategy.start": { kind: "timing" },
+  "gainHarvestingStrategy.end": { kind: "timing" },
+  "drawdownBlendingStrategy.start": { kind: "timing" },
+  "drawdownBlendingStrategy.end": { kind: "timing" },
+  "flexSpending.start": { kind: "timing" },
+  "flexSpending.end": { kind: "timing" },
+};
+
+const TIMING_TYPES = ["keyword", "milestone", "year", "date", "age"] as const;
+const KEYWORD_VALUES = ["now", "beforeCurrentYear", "endOfPlan"] as const;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TIMING_PARENTS = [
+  "rothConversionStrategy",
+  "taxStrategy",
+  "gainHarvestingStrategy",
+  "drawdownBlendingStrategy",
+  "flexSpending",
+] as const;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+const hasOwn = (value: Record<string, unknown>, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(value, key);
+
+function invalidSetting(path: string, detail: string, hint: string): ProjectionLabError {
+  return new ProjectionLabError("INVALID_INPUT", `${path}: ${detail}`, hint);
+}
+
+function timingRefusal(path: string, value: unknown): ProjectionLabError | null {
+  if (!isPlainObject(value)) {
+    return invalidSetting(
+      path,
+      "must be a timing object such as { \"type\": \"age\", \"value\": 65 }",
+      'Pass a plain object with "type" one of keyword, milestone, year, date or age',
+    );
+  }
+  const type = value.type;
+  if (typeof type !== "string" || !(TIMING_TYPES as readonly string[]).includes(type)) {
+    return invalidSetting(
+      path,
+      `timing type must be one of ${TIMING_TYPES.join(", ")}`,
+      'Use { "type": "keyword", "value": "now" } or { "type": "age", "value": 65 }',
+    );
+  }
+  if (type === "keyword") {
+    if (typeof value.value !== "string" || !(KEYWORD_VALUES as readonly string[]).includes(value.value)) {
+      return invalidSetting(
+        path,
+        `keyword timing value must be one of ${KEYWORD_VALUES.join(", ")}`,
+        'Use { "type": "keyword", "value": "now" }',
+      );
+    }
+  } else if (type === "milestone") {
+    if (typeof value.value !== "string" || value.value.trim().length === 0) {
+      return invalidSetting(
+        path,
+        "milestone timing needs a non-empty milestone value",
+        'Use { "type": "milestone", "value": "<milestone id>" }',
+      );
+    }
+  } else if (type === "year" || type === "date") {
+    if (typeof value.value !== "string" || !DATE_PATTERN.test(value.value)) {
+      return invalidSetting(
+        path,
+        `${type} timing value must be a date string matching YYYY-MM-DD`,
+        `Use { "type": "${type}", "value": "2050-01-01" }`,
+      );
+    }
+  } else {
+    const years = value.years ?? value.value;
+    if (typeof years !== "number" || !Number.isFinite(years)) {
+      return invalidSetting(
+        path,
+        "age timing needs a finite number in years (or value)",
+        'Use { "type": "age", "value": 65 }',
+      );
+    }
+    if (hasOwn(value, "years") && typeof value.years !== "number") {
+      return invalidSetting(path, "age timing years must be a finite number", 'Use { "type": "age", "years": 65 }');
+    }
+    if (hasOwn(value, "personId") && typeof value.personId !== "string") {
+      return invalidSetting(path, "age timing personId must be a string", 'Omit personId or use "me"');
+    }
+    if (hasOwn(value, "modifier") && typeof value.modifier !== "string" && typeof value.modifier !== "number") {
+      return invalidSetting(path, "age timing modifier must be a string or number", 'Use "include", "exclude" or 0');
+    }
+  }
+  return null;
+}
+
+function validateCreatableValue(path: string, rule: CreatableSettingRule, value: unknown): unknown {
+  if (rule.kind === "timing") {
+    const refusal = timingRefusal(path, value);
+    if (refusal) throw refusal;
+    return value;
+  }
+  if (rule.kind === "positive") {
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+      throw invalidSetting(path, "must be a positive finite number", "Pass a dollar amount greater than 0");
+    }
+  } else if (rule.kind === "fraction") {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) {
+      throw invalidSetting(
+        path,
+        "must be a decimal fraction from 0 to 1 (use 0.22 for 22%, not 22)",
+        "Pass a fraction between 0 and 1, for example 0.22",
+      );
+    }
+  } else if (rule.kind === "threshold") {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      throw invalidSetting(path, "must be a finite number of at least 0", "Pass a dollar threshold in dollars");
+    }
+  } else if (rule.kind === "choice") {
+    if (typeof value !== "string" || !rule.choices.includes(value)) {
+      throw invalidSetting(path, `must be one of ${rule.choices.join(", ")}`, `Use ${rule.choices.map((c) => `"${c}"`).join(" or ")}`);
+    }
+  } else if (rule.kind === "boolean") {
+    if (typeof value !== "boolean") {
+      throw invalidSetting(path, "must be true or false", "Pass a JSON boolean");
+    }
+  } else if (rule.kind === "accountIds") {
+    if (!Array.isArray(value) || value.some((id) => typeof id !== "string" || id.trim().length === 0)) {
+      throw invalidSetting(
+        path,
+        "must be an array of non-empty account ID strings",
+        "Pass plan account event IDs, or null when there is no filter",
+      );
+    }
+  }
+  return value;
+}
+
+function resultingKeyPresent(
+  parentName: string,
+  key: string,
+  normalized: Record<string, unknown>,
+  sectionData: unknown,
+): boolean {
+  const path = `${parentName}.${key}`;
+  if (hasOwn(normalized, path)) return normalized[path] !== null;
+  const parent = isPlainObject(sectionData) && hasOwn(sectionData, parentName) ? sectionData[parentName] : undefined;
+  return isPlainObject(parent) && hasOwn(parent, key) && parent[key] !== null;
+}
+
+function assertTimeRangePair(
+  prefix: string,
+  normalized: Record<string, unknown>,
+  sectionData: unknown,
+): void {
+  const start = resultingKeyPresent(prefix, "start", normalized, sectionData);
+  const end = resultingKeyPresent(prefix, "end", normalized, sectionData);
+  if (start === end) return;
+  throw new ProjectionLabError(
+    "INVALID_INPUT",
+    `${prefix} time range is incomplete: start and end must either both be present or both be absent. ` +
+      `Supply both ${prefix}.start and ${prefix}.end together, or set both to null to remove the time range.`,
+    `Supply both ${prefix}.start and ${prefix}.end together, or set both to null to remove the time range`,
+  );
+}
+
+function parentObjectFor(
+  updated: Record<string, unknown>,
+  path: string,
+): { parentName: string | null; parent: Record<string, unknown> } {
+  if (!path.includes(".")) return { parentName: null, parent: updated };
+  const parentName = path.split(".")[0];
+  const parent = updated[parentName];
+  if (!hasOwn(updated, parentName) || !isPlainObject(parent)) {
+    throw new ProjectionLabError(
+      "INVALID_INPUT",
+      `Unknown plan setting path "${path}": its parent object "${parentName}" is not present in this plan's variables`,
+      `Create or enable ${parentName} in ProjectionLab first, or patch an existing path returned by ${PLAN_SETTING_CONTEXT.discoveryTool}`,
+    );
+  }
+  return { parentName, parent };
+}
+
+function withParent(
+  updated: Record<string, unknown>,
+  parentName: string | null,
+  next: Record<string, unknown>,
+): Record<string, unknown> {
+  return parentName === null ? next : { ...updated, [parentName]: next };
+}
+
+const leafKeyOf = (path: string): string => {
+  const dot = path.lastIndexOf(".");
+  return dot === -1 ? path : path.slice(dot + 1);
+};
+
+function recordChange(
+  changes: Record<string, PlanSettingChange>,
+  path: string,
+  before: unknown,
+  after: unknown,
+): void {
+  if (JSON.stringify(before) !== JSON.stringify(after)) changes[path] = { before, after };
+}
+
+function applyVariableSettingChanges(
+  sectionData: unknown,
+  incoming: Record<string, unknown>,
+): {
+  updated: Record<string, unknown>;
+  changes: Record<string, PlanSettingChange>;
+} {
+  if (!isPlainObject(sectionData)) {
+    throw new ProjectionLabError(
+      "INVALID_INPUT",
+      "The selected plan setting container is not an object",
+      `Inspect it with ${PLAN_SETTING_CONTEXT.discoveryTool}`,
+    );
+  }
+  const normalized = normalizePathKeys(incoming);
+  if (Object.keys(normalized).length === 0) {
+    throw new ProjectionLabError(
+      "INVALID_INPUT",
+      "At least one plan setting change is required",
+      `Supply changes such as ${PLAN_SETTING_CONTEXT.example}`,
+    );
+  }
+  const allPaths = Object.keys(normalized).sort();
+  const pathSet = new Set(allPaths);
+  for (const path of allPaths) {
+    const parts = path.split(".");
+    for (let k = 1; k < parts.length; k++) {
+      const parent = parts.slice(0, k).join(".");
+      if (pathSet.has(parent)) {
+        throw new ProjectionLabError(
+          "INVALID_INPUT",
+          `Overlapping plan setting paths "${parent}" and "${path}"`,
+          "Change either the parent value or its nested paths in one request, not both",
+        );
+      }
+    }
+  }
+
+  // Refuse one-sided null on a time range before any other work.
+  for (const path of allPaths) {
+    const rule = CREATABLE_SETTING_FIELDS[path];
+    if (!rule || rule.kind !== "timing" || normalized[path] !== null) continue;
+    const prefix = path.slice(0, path.lastIndexOf("."));
+    const pair = [`${prefix}.start`, `${prefix}.end`];
+    if (pair.some((p) => hasOwn(normalized, p) && normalized[p] === null) && !pair.every((p) => normalized[p] === null)) {
+      throw new ProjectionLabError(
+        "INVALID_INPUT",
+        `${prefix} time range: setting only one of start or end to null is not allowed. ` +
+          `Set both ${prefix}.start and ${prefix}.end to null to remove the time range.`,
+        `Set both ${prefix}.start and ${prefix}.end to null to remove the time range`,
+      );
+    }
+  }
+
+  const existingIncoming: Record<string, unknown> = {};
+  let updated: Record<string, unknown> = { ...sectionData };
+  const changes: Record<string, PlanSettingChange> = {};
+
+  // Existing, non-allowlisted paths keep their ordinary path-patch checks.
+  for (const path of allPaths) {
+    if (!hasOwn(CREATABLE_SETTING_FIELDS, path)) existingIncoming[path] = normalized[path];
+  }
+  if (Object.keys(existingIncoming).length > 0) {
+    const result = applyExistingPathChanges(updated, existingIncoming, PLAN_SETTING_CONTEXT, "variables");
+    updated = result.updated;
+    Object.assign(changes, result.changes);
+  }
+
+  const handledPairs = new Set<string>();
+  for (const path of allPaths) {
+    const rule = CREATABLE_SETTING_FIELDS[path];
+    if (!rule) continue;
+    const value = normalized[path];
+    if (rule.kind === "timing") {
+      const prefix = path.slice(0, path.lastIndexOf("."));
+      const key = leafKeyOf(path);
+      const pair = [`${prefix}.start`, `${prefix}.end`];
+      if (value === null) {
+        if (handledPairs.has(prefix)) continue;
+        if (!pair.every((p) => normalized[p] === null)) {
+          throw new ProjectionLabError(
+            "INVALID_INPUT",
+            `${prefix} time range: setting only one of start or end to null is not allowed. ` +
+              `Set both ${prefix}.start and ${prefix}.end to null to remove the time range.`,
+            `Set both ${prefix}.start and ${prefix}.end to null to remove the time range`,
+          );
+        }
+        handledPairs.add(prefix);
+        const { parentName, parent } = parentObjectFor(updated, path);
+        const next = { ...parent };
+        for (const p of pair) {
+          const leaf = p.slice(prefix.length + 1);
+          if (hasOwn(parent, leaf)) {
+            delete next[leaf];
+            recordChange(changes, p, parent[leaf], ABSENT_VALUE);
+          }
+        }
+        updated = withParent(updated, parentName, next);
+        continue;
+      }
+      const validated = validateCreatableValue(path, rule, value);
+      assertTimeRangePair(prefix, normalized, updated);
+      const { parentName, parent } = parentObjectFor(updated, path);
+      const before = hasOwn(parent, key) ? parent[key] : ABSENT_VALUE;
+      const next = { ...parent, [key]: validated };
+      recordChange(changes, path, before, validated);
+      updated = withParent(updated, parentName, next);
+      continue;
+    }
+    if (value === null) {
+      if (rule.kind !== "accountIds" && !rule.clearable) {
+        throw invalidSetting(
+          path,
+          "cannot be cleared with null; supply a valid value",
+          `Pass a ${rule.kind} value`,
+        );
+      }
+      const { parentName, parent } = parentObjectFor(updated, path);
+      const key = leafKeyOf(path);
+      const before = hasOwn(parent, key) ? parent[key] : undefined;
+      if (rule.kind === "accountIds") {
+        const next = { ...parent, [key]: null };
+        recordChange(changes, path, hasOwn(parent, key) ? before : ABSENT_VALUE, null);
+        updated = withParent(updated, parentName, next);
+        continue;
+      }
+      if (!hasOwn(parent, key)) continue;
+      const next = { ...parent };
+      delete next[key];
+      recordChange(changes, path, before, ABSENT_VALUE);
+      updated = withParent(updated, parentName, next);
+      continue;
+    }
+    const validated = validateCreatableValue(path, rule, value);
+    const { parentName, parent } = parentObjectFor(updated, path);
+    const key = leafKeyOf(path);
+    const before = hasOwn(parent, key) ? parent[key] : ABSENT_VALUE;
+    const next = { ...parent, [key]: validated };
+    recordChange(changes, path, before, validated);
+    updated = withParent(updated, parentName, next);
+  }
+
+  // Enforce the time-range pair rule on every timing parent touched.
+  for (const prefix of TIMING_PARENTS) {
+    if (allPaths.some((path) => path.startsWith(`${prefix}.start`) || path.startsWith(`${prefix}.end`))) {
+      assertTimeRangePair(prefix, normalized, sectionData);
+    }
+  }
+
+  return { updated, changes };
 }
 
 // ProjectionLab 5.0.0's Flexible Spending rule controls keep Market Change

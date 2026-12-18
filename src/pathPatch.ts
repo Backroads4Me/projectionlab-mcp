@@ -21,6 +21,11 @@ export interface PathValueChange {
   after: unknown;
 }
 
+/** Marker a change records for a field that was absent before the write or
+ * deleted by it. Verification treats `[ABSENT]` as satisfied by an absent or
+ * null stored value. */
+export const ABSENT_VALUE = "[ABSENT]";
+
 export interface PathPatchContext {
   label: string;
   discoveryTool: string;
@@ -556,6 +561,7 @@ export function findPathChangeMismatches(
 
   const mismatches: PathChangeMismatch[] = [];
   for (const [path, change] of entries) {
+    const deleting = change.after === ABSENT_VALUE;
     let actual: unknown = data;
     let present = true;
     for (const part of parsePath(path, context)) {
@@ -569,11 +575,23 @@ export function findPathChangeMismatches(
       actual = containerValue(actual, part);
     }
     if (!present) {
+      if (!deleting) {
+        mismatches.push({
+          path,
+          expected: change.after,
+          stored: undefined,
+          reason: "absent",
+        });
+      }
+      continue;
+    }
+    if (deleting) {
+      if (actual === null) continue;
       mismatches.push({
         path,
         expected: change.after,
-        stored: undefined,
-        reason: "absent",
+        stored: actual,
+        reason: "value",
       });
       continue;
     }

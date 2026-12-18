@@ -21,6 +21,7 @@ process.env.LOG_LEVEL = "error";
 const { registerDiffTool } = await import("../dist/tools/diff.js");
 const { registerSnapshotTools } = await import("../dist/tools/snapshots.js");
 const { SnapshotManager } = await import("../dist/snapshot.js");
+const { createDiffBudget, diffLeafValues } = await import("../dist/diff.js");
 
 function fakeServer() {
   const tools = new Map();
@@ -129,6 +130,20 @@ function snapshotOf(snapshots, plans) {
 }
 
 const text = (result) => JSON.parse(result.content[0].text);
+
+test("diff reports a change between two empty root containers", () => {
+  for (const [before, after, rendered] of [
+    [null, {}, "null → {}"],
+    [5, [], "5 → []"],
+    [{}, [], "{} → []"],
+  ]) {
+    const out = diffLeafValues(before, after, createDiffBudget());
+    assert.equal(out.detected, 1, JSON.stringify([before, after]));
+    assert.equal(out.changes["(value)"], rendered, JSON.stringify([before, after]));
+  }
+  assert.equal(diffLeafValues({}, {}, createDiffBudget()).detected, 0);
+  assert.equal(diffLeafValues([], [], createDiffBudget()).detected, 0);
+});
 
 async function errorFor(diff, args) {
   const result = await diff(args);

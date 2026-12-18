@@ -119,7 +119,7 @@ export class SnapshotManager {
     const files = await readdir(this.dir);
 
     for (const file of files) {
-      if (!file.endsWith(".json")) continue;
+      if (!file.endsWith(".json") || !UUID_RE.test(file.slice(0, -5))) continue;
       try {
         // mtime is the write time; snapshot files are never rewritten.
         const filePath = join(this.dir, file);

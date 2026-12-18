@@ -333,6 +333,87 @@ test("bootstrap snippet refuses a method outside the wire protocol", async () =>
   await new Promise((resolve) => wss.close(resolve));
 });
 
+test("bootstrap snippet refuses every plugin write method", async () => {
+  const port = await freePort();
+  const wss = new WebSocketServer({ host: "127.0.0.1", port });
+  await new Promise((resolve) => wss.once("listening", resolve));
+  const writeMethods = [
+    "updateAccount",
+    "updateAccountValues",
+    "restoreCurrentFinances",
+    "restorePlans",
+    "restoreSettings",
+  ];
+  const called = [];
+  const api = { version: 2 };
+  for (const method of writeMethods) {
+    api[method] = () => called.push(method);
+  }
+  const responses = new Map();
+  const responsesDone = new Promise((resolve) => {
+    wss.on("connection", (ws) => {
+      ws.on("message", (raw) => {
+        const frame = JSON.parse(String(raw));
+        if (frame.type === "hello") {
+          ws.send(JSON.stringify({ type: "helloAck", protocolVersion: frame.protocolVersion }));
+          for (const method of writeMethods) {
+            ws.send(
+              JSON.stringify({
+                type: "request",
+                id: method,
+                method,
+                params: [{ key: "test-api-key" }],
+              }),
+            );
+          }
+        } else if (frame.type === "response") {
+          responses.set(frame.id, frame);
+          if (responses.size === writeMethods.length) resolve();
+        }
+      });
+    });
+  });
+  const done = Promise.race([
+    responsesDone,
+    new Promise((_, reject) => {
+      const t = setTimeout(() => reject(new Error("snippet never answered")), 10000);
+      t.unref();
+    }),
+  ]);
+  const sandbox = {
+    window: { projectionlabPluginAPI: api },
+    WebSocket,
+    crypto: { randomUUID: () => "sandbox-instance-id" },
+    console: { log: () => {} },
+    setTimeout: (fn, ms) => {
+      const t = setTimeout(fn, ms);
+      t.unref();
+      return t;
+    },
+    clearTimeout,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(buildBootstrapSnippet(port, "test-token"), sandbox);
+
+  try {
+    await done;
+    for (const method of writeMethods) {
+      const frame = responses.get(method);
+      assert.equal(frame.ok, false, method);
+      assert.equal(frame.error.code, "UNKNOWN", method);
+      assert.match(frame.error.message, new RegExp(`Not a wire protocol method: ${method}`));
+    }
+    assert.deepEqual(called, []);
+  } finally {
+    sandbox.WebSocket = class {
+      send() {}
+      close() {}
+    };
+    for (const client of wss.clients) client.terminate();
+    await new Promise((resolve) => wss.close(resolve));
+  }
+});
+
 test("the snippet classifies key errors by whole-number 401/403 only", async () => {
   const port = await freePort();
   const wss = new WebSocketServer({ host: "127.0.0.1", port });
@@ -457,13 +538,20 @@ async function snippetCloseScenario(closeCode) {
   return { hellos, logs, retryDelays, sandbox, wss };
 }
 
-test("the snippet lists expectApiVersion and refuses a write on another API version", async () => {
+test("the snippet lists expectApiVersion and refuses a read on another API version", async () => {
   const port = await freePort();
   const wss = new WebSocketServer({ host: "127.0.0.1", port });
   await new Promise((resolve) => wss.once("listening", resolve));
   const calls = [];
   const sandbox = {
-    window: { projectionlabPluginAPI: { restorePlans: async (plans) => { calls.push(plans); } } },
+    window: {
+      projectionlabPluginAPI: {
+        exportData: async () => {
+          calls.push("exportData");
+          return { schema: 5 };
+        },
+      },
+    },
     WebSocket,
     crypto: { randomUUID: () => "sandbox-instance-id" },
     console: { log: () => {} },
@@ -483,8 +571,8 @@ test("the snippet lists expectApiVersion and refuses a write on another API vers
         if (frame.type === "hello") {
           hello = frame;
           ws.send(JSON.stringify({ type: "helloAck", protocolVersion: frame.protocolVersion }));
-          ws.send(JSON.stringify({ type: "request", id: "1", method: "restorePlans", params: [["a"]], expectApiVersion: 2 }));
-          ws.send(JSON.stringify({ type: "request", id: "2", method: "restorePlans", params: [["b"]], expectApiVersion: null }));
+          ws.send(JSON.stringify({ type: "request", id: "1", method: "exportData", params: [], expectApiVersion: 2 }));
+          ws.send(JSON.stringify({ type: "request", id: "2", method: "exportData", params: [], expectApiVersion: null }));
         } else if (frame.type === "response") {
           responses.set(frame.id, frame);
           if (responses.size === 2) resolve();
@@ -500,8 +588,8 @@ test("the snippet lists expectApiVersion and refuses a write on another API vers
     assert.equal(responses.get("1").ok, false);
     assert.equal(responses.get("1").error.code, "CONTRACT_CHANGED");
     assert.equal(responses.get("2").ok, true);
-    // JSON round-trip: the plans array was parsed inside the vm realm.
-    assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["b"]]);
+    assert.deepEqual(responses.get("2").result, { schema: 5 });
+    assert.deepEqual(calls, ["exportData"]);
   } finally {
     await cleanupScenario(sandbox, wss);
   }

@@ -230,6 +230,9 @@ export function diffLeafValues(
   const afterLeaves = new Map<string, unknown>();
   walkLeaves(before, "", beforeLeaves);
   walkLeaves(after, "", afterLeaves);
+  if (beforeLeaves.size === 0 && afterLeaves.size === 0) {
+    record("(value)", before, after);
+  }
   const allPaths = [
     ...new Set([...beforeLeaves.keys(), ...afterLeaves.keys()]),
   ].sort();

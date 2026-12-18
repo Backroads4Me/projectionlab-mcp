@@ -887,7 +887,10 @@ export function appBusyFromState(state: unknown): AppBusy {
 }
 
 export function appBusyFromStores(res: ReadStoresResult): AppBusy {
-  checkStoreErrors(res, APP_BUSY_SELECTIONS);
+  checkStoreErrors(
+    res,
+    APP_BUSY_SELECTIONS.filter((sel) => sel.store === "compare"),
+  );
   const { comparing, whatIf } = compareFlags(res);
   const planId = entryValue(res, "planId");
   const revision = entryValue(res, "simRev");

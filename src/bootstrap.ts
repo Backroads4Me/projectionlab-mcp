@@ -13,11 +13,6 @@ const PLUGIN_METHODS: readonly Exclude<
 >[] = [
   "exportData",
   "getAccounts",
-  "updateAccount",
-  "updateAccountValues",
-  "restoreCurrentFinances",
-  "restorePlans",
-  "restoreSettings",
   "validateApiKey",
 ];
 

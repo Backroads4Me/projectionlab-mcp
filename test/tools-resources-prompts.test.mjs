@@ -136,6 +136,15 @@ const sectionArgs = (extra) => ({
   ...extra,
 });
 
+test("update_plan_section declares its destructive replacement", () => {
+  const { server } = setup(registerUpdatePlanSectionTool);
+  assert.equal(
+    server.tools.get("projectionlab_update_plan_section").definition.annotations
+      .destructiveHint,
+    true,
+  );
+});
+
 test("update_plan_section dry run previews without writing", async () => {
   const { bridge, server } = setup(registerUpdatePlanSectionTool);
   const out = parse(

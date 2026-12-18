@@ -20,15 +20,33 @@ function availablePlansHint(plans: unknown[]): string {
   return `Available plans:\n${available}`;
 }
 
+/** The workspace's active and baseline plan ids from an export's settings. */
+function workspacePlanIds(settings: unknown): {
+  activeId?: string;
+  baselineId?: string;
+} {
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+    return {};
+  }
+  const plan = (settings as Record<string, unknown>).plan;
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return {};
+  const ids = plan as Record<string, unknown>;
+  return {
+    activeId: typeof ids.activeId === "string" ? ids.activeId : undefined,
+    baselineId: typeof ids.baselineId === "string" ? ids.baselineId : undefined,
+  };
+}
+
 /**
  * Check `planId` against `plans` and return the plan it names. Deletion is
  * irreversible from the UI's point of view, so only an exact plan ID matches:
  * names and partial matches are refused. The last remaining plan cannot be
- * deleted.
+ * deleted, nor can the workspace's active or baseline (Main) plan.
  */
 export function selectPlanForDeletion(
   plans: unknown[],
   planId: string,
+  settings?: unknown,
 ): PlanObj {
   const objs = planObjs(plans);
   const target = objs.find((p) => planIdOf(p) === planId);
@@ -46,6 +64,21 @@ export function selectPlanForDeletion(
       "INVALID_INPUT",
       `Plan "${String(target.name)}" is the only plan; at least one plan must remain`,
       "Delete a different plan, or create another one first (projectionlab_clone_plan can copy one)",
+    );
+  }
+  const { activeId, baselineId } = workspacePlanIds(settings);
+  if (planId === baselineId) {
+    throw new ProjectionLabError(
+      "INVALID_INPUT",
+      `Plan "${String(target.name)}" is the workspace's baseline (Main) plan; deleting it would remove the plan ProjectionLab compares against`,
+      "Change the Main Plan to another plan in ProjectionLab first, then delete this plan",
+    );
+  }
+  if (planId === activeId) {
+    throw new ProjectionLabError(
+      "INVALID_INPUT",
+      `Plan "${String(target.name)}" is the workspace's active plan; deleting it would remove the plan ProjectionLab is currently showing`,
+      "Switch to another plan first (for example with projectionlab_select_plan), then delete this plan",
     );
   }
   return target;

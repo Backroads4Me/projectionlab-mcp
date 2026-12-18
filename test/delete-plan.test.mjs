@@ -133,6 +133,29 @@ test("selectPlanForDeletion allows deleting a plan carrying active: true", () =>
   assert.equal(selectPlanForDeletion(plans, "p1").name, "Retire at 55");
 });
 
+test("selectPlanForDeletion refuses the active and baseline plans from settings", () => {
+  const plans = [...samplePlans(), { id: "p3", name: "Extra" }];
+  const settings = { plan: { activeId: "p2", baselineId: "p1" } };
+
+  assert.throws(
+    () => selectPlanForDeletion(plans, "p1", settings),
+    (err) => {
+      assert.equal(err.code, "INVALID_INPUT");
+      assert.match(err.message, /baseline.*Main.*plan/i);
+      return true;
+    },
+  );
+  assert.throws(
+    () => selectPlanForDeletion(plans, "p2", settings),
+    (err) => {
+      assert.equal(err.code, "INVALID_INPUT");
+      assert.match(err.message, /active plan/i);
+      return true;
+    },
+  );
+  assert.equal(selectPlanForDeletion(plans, "p3", settings).id, "p3");
+});
+
 test("selectPlanForDeletion refuses the last remaining plan", () => {
   const onlyActive = [{ id: "solo", name: "Alone", active: true }];
   assert.throws(
@@ -280,6 +303,33 @@ test("delete_plan allows deleting a plan carrying active: true and refuses a nam
   assert.equal(byName.isError, true);
   assert.equal(text(byName).error, "INVALID_INPUT");
 
+  assert.equal(bridge.writes.length, 0);
+});
+
+test("delete_plan refuses the active plan and the baseline plan named by settings", async () => {
+  const plans = [...samplePlans(), { ...samplePlans()[1], id: "p3", name: "Extra" }];
+  const bridge = fakeBridge({
+    plans,
+    settings: {
+      schema: 5,
+      plan: { activeId: "p2", baselineId: "p1" },
+    },
+  });
+  const handler = register(bridge);
+
+  const active = await handler({ planId: "p2", confirm: false });
+  assert.equal(active.isError, true);
+  assert.equal(text(active).error, "INVALID_INPUT");
+  assert.match(text(active).message, /active plan/i);
+
+  const baseline = await handler({ planId: "p1", confirm: false });
+  assert.equal(baseline.isError, true);
+  assert.equal(text(baseline).error, "INVALID_INPUT");
+  assert.match(text(baseline).message, /baseline.*Main.*plan/i);
+
+  const other = await handler({ planId: "p3", confirm: false });
+  assert.equal(other.isError, undefined);
+  assert.equal(text(other).plan.id, "p3");
   assert.equal(bridge.writes.length, 0);
 });
 

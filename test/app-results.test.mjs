@@ -364,6 +364,35 @@ function withEntries(bridge, entries) {
   };
 }
 
+test("the app busy read ignores plan and Monte Carlo store errors", async () => {
+  const { storeBridge } = makeBridges();
+  const withPlanErrors = withEntries(storeBridge, {
+    planId: { ok: false, reason: "too-large" },
+    simRev: { ok: false, reason: "too-large" },
+    mcRunRev: { ok: false, reason: "too-large" },
+    isComparing: { ok: true, value: true },
+    isWhatIf: { ok: true, value: true },
+    cmpActive: { ok: true, value: false },
+  });
+  const read = (bridge) =>
+    readAppBusy({
+      hasStoreReads: true,
+      hasAppResults: false,
+      callReadStores: (select) => bridge.readStores(select),
+      callAppState: async () => {
+        throw new Error("should not call appState");
+      },
+    });
+
+  const busy = await read(withPlanErrors);
+  assert.deepEqual(busy, { comparing: true, whatIf: true, context: {} });
+
+  const withCompareError = withEntries(storeBridge, {
+    isComparing: { ok: false, reason: "too-large" },
+  });
+  assert.equal(await read(withCompareError), null);
+});
+
 test("readProjection checks the comparison's selections only while comparing", async () => {
   const { storeBridge } = makeBridges();
   const oversized = withEntries(storeBridge, { cmpRows: { ok: false, reason: "too-large" } });

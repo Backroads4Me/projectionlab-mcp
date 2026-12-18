@@ -5,6 +5,7 @@ import { isSecretFieldName } from "./redact.js";
 import {
   assertNotSwitchedOffPath,
   changedSwitchedOffPaths,
+  isSwitchedOffKey,
   switchedOffWriteError,
 } from "./switchedOff.js";
 
@@ -172,15 +173,63 @@ function assertCompatibleType(
   current: unknown,
   incoming: unknown,
   context: PathPatchContext,
+  allowModifierUnion = false,
 ): void {
   if (current === null) return;
   const currentType = valueType(current);
   const incomingType = valueType(incoming);
-  if (currentType !== incomingType) {
+  const modifierUnion =
+    allowModifierUnion &&
+    (typeof current === "string" || typeof current === "number") &&
+    (typeof incoming === "string" || typeof incoming === "number");
+  if (currentType !== incomingType && !modifierUnion) {
     throw new ProjectionLabError(
       "INVALID_INPUT",
       `${context.label[0].toUpperCase()}${context.label.slice(1)} "${path}" expects ${currentType}, received ${incomingType}`,
       `Fetch the current value with ${context.discoveryTool} and supply the same JSON type`,
+    );
+  }
+  if (!isPlainObject(current) || !isPlainObject(incoming)) return;
+
+  // ProjectionLab's timing and liquidity objects are unions discriminated by
+  // `type`: switching the variant legitimately changes the key set.
+  if (
+    typeof current.type === "string" &&
+    typeof incoming.type === "string" &&
+    current.type !== incoming.type
+  ) {
+    return;
+  }
+
+  if (Object.keys(current).length > 0 && Object.keys(incoming).length === 0) {
+    throw new ProjectionLabError(
+      "INVALID_INPUT",
+      `${context.label[0].toUpperCase()}${context.label.slice(1)} "${path}" cannot replace a non-empty object with an empty object`,
+      `Patch the nested fields you want to clear with specific dot paths instead of replacing the whole object with {}`,
+    );
+  }
+
+  const dropped = Object.keys(current).filter(
+    (key) =>
+      !isSwitchedOffKey(key) &&
+      !Object.prototype.hasOwnProperty.call(incoming, key),
+  );
+  if (dropped.length > 0) {
+    throw new ProjectionLabError(
+      "INVALID_INPUT",
+      `${context.label[0].toUpperCase()}${context.label.slice(1)} "${path}" replacement would drop or omit existing sibling fields: ${dropped.join(", ")}`,
+      `Patch specific nested dot paths instead of replacing the whole object and omitting sibling keys`,
+    );
+  }
+
+  for (const key of Object.keys(incoming)) {
+    if (!Object.prototype.hasOwnProperty.call(current, key)) continue;
+    assertCompatibleType(
+      `${path}.${key}`,
+      current[key],
+      incoming[key],
+      context,
+      key === "modifier" && typeof current.type === "string",
     );
   }
 }
@@ -370,15 +419,18 @@ export function applyExistingPathChanges(
   }
 
   const paths = Object.keys(incoming).sort();
-  for (let i = 0; i < paths.length; i++) {
-    const parent = paths[i];
-    const child = paths[i + 1];
-    if (child?.startsWith(`${parent}.`)) {
-      throw new ProjectionLabError(
-        "INVALID_INPUT",
-        `Overlapping ${context.label} paths "${parent}" and "${child}"`,
-        "Change either the parent value or its nested paths in one request, not both",
-      );
+  const pathSet = new Set(paths);
+  for (const path of paths) {
+    const parts = path.split(".");
+    for (let k = 1; k < parts.length; k++) {
+      const parent = parts.slice(0, k).join(".");
+      if (pathSet.has(parent)) {
+        throw new ProjectionLabError(
+          "INVALID_INPUT",
+          `Overlapping ${context.label} paths "${parent}" and "${path}"`,
+          "Change either the parent value or its nested paths in one request, not both",
+        );
+      }
     }
   }
 
@@ -462,6 +514,9 @@ export interface PathChangeMismatch {
 function storedValueMatches(expected: unknown, stored: unknown): boolean {
   if (isPlainObject(expected)) {
     if (!isPlainObject(stored)) return false;
+    if (Object.keys(expected).length === 0) {
+      return Object.keys(stored).length === 0;
+    }
     return Object.entries(expected).every(
       ([key, value]) =>
         Object.prototype.hasOwnProperty.call(stored, key) &&

@@ -216,6 +216,65 @@ test("event path changes preserve nested siblings, snapshot, and verify", async 
   assert.deepEqual(actions, []);
 });
 
+test("verification matches a same-named event with a usable id by id alone", async () => {
+  const server = fakeServer();
+  let state = {
+    plans: [
+      {
+        id: "plan-codex",
+        name: "codex",
+        income: {
+          events: [
+            { id: "ev-1", name: "Salary", amount: 200 },
+            { id: "ev-2", name: "Salary", amount: 100 },
+          ],
+        },
+      },
+    ],
+  };
+  const bridge = {
+    async apiContract() { return 2; },
+    async editAccess() {
+      return "enabled";
+    },
+    async exportData() {
+      return asV5Export(structuredClone(state));
+    },
+    restorePlansIfUnchanged,
+    async restorePlans(plans) {
+      // Simulate the app dropping the target event while the same-named
+      // sibling already carries the requested value.
+      const plan = structuredClone(plans[0]);
+      plan.income.events = plan.income.events.filter((e) => e.id === "ev-1");
+      state = { plans: [plan] };
+    },
+  };
+  const snapshots = {
+    guard: (_snapshot, write) => write(),
+    async create() {
+      return { id: "snap-event" };
+    },
+  };
+  registerUpdatePlanEventTool(server, bridge, snapshots);
+
+  const result = await server.handlers.get("projectionlab_update_plan_event")({
+    planIdentifier: "codex",
+    section: "income",
+    eventIdentifier: "ev-2",
+    pathChanges: { amount: 200 },
+    confirm: true,
+  });
+  assert.equal(result.isError, undefined);
+  const out = resultJson(result);
+  assert.equal(out.verified, false);
+  assert.ok(
+    out.verificationIssues.some(
+      (issue) => issue.path === "amount" && issue.reason === "absent",
+    ),
+    JSON.stringify(out.verificationIssues),
+  );
+});
+
 test("event update requires exactly one patch mode before reading", async () => {
   const server = fakeServer();
   let bridgeCalled = false;

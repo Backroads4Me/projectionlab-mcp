@@ -1136,9 +1136,13 @@ export class ExtensionBridge implements Bridge {
 
   async appRequest(method: AppMethod, options: Record<string, unknown> = {}): Promise<unknown> {
     return this.serialize(async () => {
-      await this.executorSocket();
-      this.requireAppResults(method);
-      return this.request(method, [{ ...options, key: this.requireApiKey() }]);
+      try {
+        await this.executorSocket();
+        this.requireAppResults(method);
+        return this.request(method, [{ ...options, key: this.requireApiKey() }]);
+      } finally {
+        if (method === "startMonteCarlo") this.invalidateCache();
+      }
     });
   }
 
@@ -1237,33 +1241,37 @@ export class ExtensionBridge implements Bridge {
     data: Record<string, unknown>,
     force: boolean | undefined,
   ): Promise<WriteContext> {
-    const context = await this.serialize(async () => {
-      log.info(
-        "extension",
-        `Calling updateAccount for ${accountId}${force ? " (force)" : ""}`,
-      );
-      const opts: { key: string; force?: string } = { key: this.requireApiKey() };
-      if (force) opts.force = "true";
-      const guard = await this.assertWriteSupported("updateAccount");
-      const context = await this.writeContext();
-      await this.request("updateAccount", [accountId, data, opts], REQUEST_TIMEOUT_MS, guard);
-      return context;
+    return this.serialize(async () => {
+      try {
+        log.info(
+          "extension",
+          `Calling updateAccount for ${accountId}${force ? " (force)" : ""}`,
+        );
+        const opts: { key: string; force?: string } = { key: this.requireApiKey() };
+        if (force) opts.force = "true";
+        const guard = await this.assertWriteSupported("updateAccount");
+        const context = await this.writeContext();
+        await this.request("updateAccount", [accountId, data, opts], REQUEST_TIMEOUT_MS, guard);
+        return context;
+      } finally {
+        this.invalidateCache();
+      }
     });
-    this.invalidateCache();
-    return context;
   }
 
   private async restoreCall(method: WireMethod, payload: unknown): Promise<WriteContext> {
-    const context = await this.serialize(async () => {
-      const key = this.requireApiKey();
-      const guard = await this.assertWriteSupported(method);
-      const context = await this.writeContext();
-      log.info("extension", `Calling ${method}`);
-      await this.request(method, [payload, { key }], REQUEST_TIMEOUT_MS, guard);
-      return context;
+    return this.serialize(async () => {
+      try {
+        const key = this.requireApiKey();
+        const guard = await this.assertWriteSupported(method);
+        const context = await this.writeContext();
+        log.info("extension", `Calling ${method}`);
+        await this.request(method, [payload, { key }], REQUEST_TIMEOUT_MS, guard);
+        return context;
+      } finally {
+        this.invalidateCache();
+      }
     });
-    this.invalidateCache();
-    return context;
   }
 
   async restoreCurrentFinances(state: unknown): Promise<WriteContext> {
@@ -1278,19 +1286,21 @@ export class ExtensionBridge implements Bridge {
    * chain, so neither a hand-over to another instance nor another operation
    * of this one can run between the conflict check and the write. */
   async restorePlansIfUnchanged(read: unknown[], plans: unknown[]): Promise<WriteContext> {
-    const context = await this.serialize(async () => {
-      const key = this.requireApiKey();
-      const guard = await this.assertWriteSupported("restorePlans");
-      const data = await this.request("exportData", [{ key }]);
-      const changes = planChanges(read, exportSections(data).plans);
-      if (changes.length > 0) throw planConflictError(changes);
-      const context = await this.writeContext();
-      log.info("extension", "Calling restorePlans");
-      await this.request("restorePlans", [plans, { key }], REQUEST_TIMEOUT_MS, guard);
-      return context;
+    return this.serialize(async () => {
+      try {
+        const key = this.requireApiKey();
+        const guard = await this.assertWriteSupported("restorePlans");
+        const data = await this.request("exportData", [{ key }]);
+        const changes = planChanges(read, exportSections(data).plans);
+        if (changes.length > 0) throw planConflictError(changes);
+        const context = await this.writeContext();
+        log.info("extension", "Calling restorePlans");
+        await this.request("restorePlans", [plans, { key }], REQUEST_TIMEOUT_MS, guard);
+        return context;
+      } finally {
+        this.invalidateCache();
+      }
     });
-    this.invalidateCache();
-    return context;
   }
 
   async restoreSettings(settings: unknown): Promise<WriteContext> {

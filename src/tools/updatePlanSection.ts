@@ -238,7 +238,7 @@ export function registerUpdatePlanSectionTool(
       },
       annotations: {
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: true,
         openWorldHint: true,
       },

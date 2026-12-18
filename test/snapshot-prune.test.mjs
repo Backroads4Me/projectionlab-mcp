@@ -19,13 +19,16 @@ test("prune deletes expired files by mtime without parsing them", async () => {
   const dir = process.env.PL_SNAPSHOT_DIR;
   mkdirSync(dir, { recursive: true });
   const day = 24 * 60 * 60 * 1000;
-  const stale = join(dir, "stale.json");
-  const fresh = join(dir, "fresh.json");
+  const stale = join(dir, "00000000-0000-0000-0000-000000000001.json");
+  const fresh = join(dir, "00000000-0000-0000-0000-000000000002.json");
+  const otherJson = join(dir, "notes.json");
   // Neither file parses as a snapshot; only mtime decides their fate.
   writeFileSync(stale, "not json");
   writeFileSync(fresh, "not json");
+  writeFileSync(otherJson, "not a snapshot");
   const old = new Date(Date.now() - 31 * day);
   utimesSync(stale, old, old);
+  utimesSync(otherJson, old, old);
 
   const snapshots = new SnapshotManager();
   await snapshots.create("op", ["plans"], { plans: [] }); // triggers the background prune
@@ -35,4 +38,8 @@ test("prune deletes expired files by mtime without parsing them", async () => {
   }
   assert.ok(!existsSync(stale), "a 31-day-old file must be pruned even though it never parses");
   assert.ok(existsSync(fresh), "a recent file must survive");
+  assert.ok(
+    existsSync(otherJson),
+    "a JSON file without a snapshot UUID name must never be pruned",
+  );
 });

@@ -119,6 +119,22 @@ test("verification reports nothing when the write is an empty patch", () => {
   assert.equal(pathChangesApplied({ amount: 1 }, {}, CONTEXT), true);
 });
 
+test("an empty object only verifies against an empty stored object", () => {
+  assert.equal(
+    pathChangesApplied({ estate: {} }, { estate: change({}) }, CONTEXT),
+    true,
+  );
+  assert.equal(
+    pathChangesApplied(
+      { estate: { stepUpBasis: false } },
+      { estate: change({}) },
+      CONTEXT,
+    ),
+    false,
+    "an empty expected object must not verify a non-empty stored object",
+  );
+});
+
 test("data that is not an object never verifies, even with nothing expected", () => {
   assert.equal(pathChangesApplied(undefined, {}, CONTEXT), false);
   assert.equal(pathChangesApplied("text", {}, CONTEXT), false);

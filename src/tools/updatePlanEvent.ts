@@ -426,14 +426,17 @@ export function registerUpdatePlanEventTool(
         ).find(
           (p) => p && typeof p === "object" && (p as PlanObj).id === plan.id,
         ) as PlanObj | undefined;
+        const eventId = event.id;
+        const hasUsableId =
+          eventId !== undefined && eventId !== null && eventId !== "";
         const verifiedEvent = verifiedPlan
           ? (getEvents(verifiedPlan[section]).find(
-              (e) =>
-                e &&
-                typeof e === "object" &&
-                ((event.id !== undefined &&
-                  (e as PlanObj).id === event.id) ||
-                  eventLabel(e) === eventLabel(patched)),
+              (e) => {
+                if (!e || typeof e !== "object") return false;
+                return hasUsableId
+                  ? (e as PlanObj).id === eventId
+                  : eventLabel(e) === eventLabel(patched);
+              },
             ) as PlanObj | undefined)
           : undefined;
         const verificationIssues: PathChangeMismatch[] =

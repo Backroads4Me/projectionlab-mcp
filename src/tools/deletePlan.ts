@@ -57,7 +57,7 @@ export function registerDeletePlanTool(
         await assertWritesSupported(bridge, ["restorePlans"]);
         const data = await bridge.exportData({ fresh: true });
         const plans = requirePlans(data);
-        const target = selectPlanForDeletion(plans, planId);
+        const target = selectPlanForDeletion(plans, planId, exportSections(data).settings);
 
         const preview = {
           plan: { name: target.name, id: target.id },

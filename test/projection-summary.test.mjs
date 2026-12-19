@@ -44,6 +44,31 @@ test("computeRollups handles empty rows", () => {
   assert.equal(rollups.extremes.minNetWorth, null);
 });
 
+// ProjectionLab's first row is the starting-balance snapshot, sharing its
+// calendar year with the first projected year.
+const START_ROW = { year: 2030, age: 40, spouseAge: 38, netWorth: 10, liquidNetWorth: 5, income: 0, spending: 0, taxes: 0, shortfall: 0 };
+
+test("computeRollups leaves out the starting-balance row", () => {
+  const rollups = computeRollups([START_ROW, ...ROWS]);
+  assert.equal(rollups.yearCount, 4);
+  assert.equal(rollups.firstYear, 2030);
+  assert.deepEqual(rollups.totals, { income: 290, spending: 260, taxes: 50, shortfall: 20 });
+  assert.deepEqual(rollups.extremes.minNetWorth, { year: 2031, age: 41, spouseAge: 39, amount: 70 });
+});
+
+test("computePhases leaves out the starting-balance row", () => {
+  const phases = computePhases([START_ROW, ...ROWS], [{ name: "Retire", year: 2031, critical: true, end: false }]);
+  assert.deepEqual(phases.map((p) => p.label), ["Start to Retire", "Retire to End of Plan"]);
+  assert.equal(phases[0].yearCount, 1);
+  assert.deepEqual(phases[0].averages, { income: 80, spending: 60, taxes: 10 });
+  assert.equal(phases[1].yearCount, 3);
+});
+
+test("computeRollups keeps a single first-year row", () => {
+  assert.equal(computeRollups([START_ROW]).yearCount, 1);
+  assert.equal(computeRollups(ROWS.slice(1)).yearCount, 3);
+});
+
 test("computePhases with no interior boundaries is one Full Plan chapter", () => {
   const phases = computePhases(ROWS, []);
   assert.equal(phases.length, 1);

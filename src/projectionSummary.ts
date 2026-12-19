@@ -4,6 +4,11 @@
  * totals, extremes, shortfall summary and optional milestone-bounded chapters
  * for the returned year window, so an agent does not have to add the rows up
  * itself. With fromYear/toYear set, these cover only that window.
+ *
+ * ProjectionLab's first row is the starting-balance snapshot: it shares its
+ * calendar year with the first projected year and carries no income, spending
+ * or taxes. The rollups and phases cover projected years only, so they leave
+ * that row out; the yearly table still shows it.
  */
 
 export interface YearPoint {
@@ -75,6 +80,19 @@ const rowPoint = (row: Row, amount: number | null): YearPoint | null => {
   };
 };
 
+const isRow = (row: unknown): row is Row => row !== null && typeof row === "object" && !Array.isArray(row);
+
+/** The object rows, without a leading starting-balance row (a first row whose
+ * year repeats the next row's year). */
+function projectedRows(rows: unknown[]): Row[] {
+  const yearRows = rows.filter(isRow);
+  if (yearRows.length >= 2) {
+    const first = rowYear(yearRows[0]);
+    if (first !== null && first === rowYear(yearRows[1])) return yearRows.slice(1);
+  }
+  return yearRows;
+}
+
 function sumField(rows: Row[], field: string): number {
   let total = 0;
   for (const row of rows) {
@@ -90,7 +108,7 @@ function shortfallOf(row: Row): number | null {
 }
 
 export function computeRollups(rows: unknown[]): ProjectionRollups {
-  const yearRows = rows.filter((row): row is Row => row !== null && typeof row === "object" && !Array.isArray(row));
+  const yearRows = projectedRows(rows);
   const years = yearRows.map(rowYear).filter((year): year is number => year !== null);
   const shortfall = { count: 0, first: null as YearPoint | null, worst: null as YearPoint | null };
   const extremes = {
@@ -213,7 +231,7 @@ export function computePhases(
   milestones: unknown[],
   options: PhaseLabelOptions = {},
 ): ProjectionPhase[] {
-  const yearRows = rows.filter((row): row is Row => row !== null && typeof row === "object" && !Array.isArray(row));
+  const yearRows = projectedRows(rows);
   const boundaries = phaseBoundaries(milestones, yearRows);
   const windowYears = yearRows.map(rowYear).filter((year): year is number => year !== null);
   const windowStart = windowYears.length > 0 ? Math.min(...windowYears) : null;

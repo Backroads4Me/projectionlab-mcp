@@ -308,7 +308,7 @@ test("add builds a custom milestone in the v5 shape from all criterion kinds", a
     type: "milestone",
     name: "College",
     milestoneCriteria: [
-      { type: "age", personId: "me", years: 18, precision: "yearly" },
+      { type: "age", years: 18, precision: "yearly" },
       { type: "year", value: "2032-01-01" },
       { type: "date", value: "2032-06-01" },
       { type: "netWorth", value: 1_000_000 },
@@ -324,7 +324,7 @@ test("add builds a custom milestone in the v5 shape from all criterion kinds", a
   assert.equal(body.event.version, "0.2");
   assert.equal(body.event.criteria.length, 5);
   assert.deepEqual(body.event.criteria, [
-    { type: "age", personId: "me", years: 18, precision: "yearly" },
+    { type: "age", years: 18, precision: "yearly" },
     { type: "year", value: "2032-01-01" },
     { type: "date", value: "2032-06-01" },
     { type: "netWorth", value: 1_000_000 },
@@ -333,20 +333,37 @@ test("add builds a custom milestone in the v5 shape from all criterion kinds", a
   assert.match(body.summary, /add milestone "College"/);
   assert.match(body.summary, /18/);
   assert.match(body.summary, /1,000,000/);
+  assert.match(body.summary, /net worth \$1,000,000/);
+  assert.doesNotMatch(body.summary, /today's dollars|future dollars|spouse/);
   assert.deepEqual(actions, []);
 });
 
-test("a milestone age criterion stores personId and precision explicitly", async () => {
+test("a milestone age criterion stores the recorded shape, with no person field", async () => {
   const { add } = setup();
-  const { body } = await add({
+  for (const criterion of [{ type: "age", years: 18 }, { type: "age", personId: "me", years: 18 }]) {
+    const { body } = await add({
+      section: "milestones",
+      type: "milestone",
+      name: "College",
+      milestoneCriteria: [criterion],
+    });
+    assert.deepEqual(body.event.criteria, [{ type: "age", years: 18, precision: "yearly" }]);
+  }
+});
+
+test("a milestone age criterion for another person is refused before any write", async () => {
+  const { add, actions } = setup();
+  const res = await add({
     section: "milestones",
     type: "milestone",
-    name: "College",
-    milestoneCriteria: [{ type: "age", years: 18 }],
+    name: "Spouse at 67",
+    milestoneCriteria: [{ type: "age", personId: "spouse", years: 67 }],
+    confirm: true,
   });
-  assert.deepEqual(body.event.criteria, [
-    { type: "age", personId: "me", years: 18, precision: "yearly" },
-  ]);
+  assert.equal(res.result.isError, true);
+  assert.equal(res.body.error, "INVALID_INPUT");
+  assert.match(res.body.message, /only the primary person's age/);
+  assert.deepEqual(actions, []);
 });
 
 test("a custom milestone can be referenced, then removed only after the reference is gone", async () => {

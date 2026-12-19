@@ -125,9 +125,10 @@ export const CREATABLE_SETTING_FIELDS: Readonly<Record<string, CreatableSettingR
   "flexSpending.end": { kind: "timing" },
 };
 
-const TIMING_TYPES = ["keyword", "milestone", "year", "date", "age"] as const;
+// The timing types the time-range pickers store, per ROTH_TIME_NOTE in
+// dataModel.ts; "date" is not among them.
+const TIMING_TYPES = ["keyword", "milestone", "year", "age"] as const;
 const KEYWORD_VALUES = ["now", "beforeCurrentYear", "endOfPlan"] as const;
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const YEAR_PATTERN = /^\d{4}-01-01$/;
 const TIMING_PARENTS = [
   "rothConversionStrategy",
@@ -150,7 +151,6 @@ const TIMING_FIELDS: Readonly<Record<(typeof TIMING_TYPES)[number], readonly str
   keyword: ["type", "value", "modifier"],
   milestone: ["type", "value", "modifier"],
   year: ["type", "value"],
-  date: ["type", "value"],
   age: ["type", "years", "value", "personId", "precision", "modifier"],
 };
 
@@ -282,15 +282,12 @@ function normalizeTiming(
       ),
       modifier: value.modifier ?? "include",
     };
-  } else if (type === "year" || type === "date") {
-    const pattern = type === "year" ? YEAR_PATTERN : DATE_PATTERN;
-    if (typeof value.value !== "string" || !pattern.test(value.value)) {
+  } else if (type === "year") {
+    if (typeof value.value !== "string" || !YEAR_PATTERN.test(value.value)) {
       throw invalidSetting(
         path,
-        type === "year"
-          ? "year timing value must be a date string matching YYYY-01-01"
-          : "date timing value must be a date string matching YYYY-MM-DD",
-        `Use { "type": "${type}", "value": "2050-${type === "year" ? "01" : "06"}-01" }`,
+        "year timing value must be a date string matching YYYY-01-01",
+        'Use { "type": "year", "value": "2050-01-01" }',
       );
     }
     return { type, value: value.value };

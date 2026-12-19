@@ -220,18 +220,20 @@ export function computePhases(
   const windowEnd = windowYears.length > 0 ? Math.max(...windowYears) : null;
   const planStart = finite(options.planStartYear);
   const planEnd = finite(options.planEndYear);
-  const partialWindow =
-    (planStart !== null && windowStart !== null && windowStart !== planStart) ||
-    (planEnd !== null && windowEnd !== null && windowEnd !== planEnd);
   if (windowStart === null || windowEnd === null) return [];
+  // Rows may run past the end-of-plan year, so only a window that starts
+  // after the plan's first year or stops before its last year is partial.
+  const startsLate = planStart !== null && windowStart > planStart;
+  const endsEarly = planEnd !== null && windowEnd < planEnd;
+  const partialWindow = startsLate || endsEarly;
 
   if (boundaries.length === 0) {
     const label = partialWindow ? `${windowStart} to ${windowEnd}` : "Full Plan";
     const phase = summarizePhase(label, yearRows);
     return phase ? [phase] : [];
   }
-  const firstPrefix = planStart !== null && windowStart !== planStart ? String(windowStart) : "Start";
-  const lastSuffix = planEnd !== null && windowEnd !== planEnd ? String(windowEnd) : "End of Plan";
+  const firstPrefix = startsLate ? String(windowStart) : "Start";
+  const lastSuffix = endsEarly ? String(windowEnd) : "End of Plan";
   const ranges: { label: string; from: number; to: number }[] = [];
   const labels = boundaries.map((boundary) => boundary.label);
   ranges.push({ label: `${firstPrefix} to ${labels[0]}`, from: -Infinity, to: boundaries[0].year - 1 });

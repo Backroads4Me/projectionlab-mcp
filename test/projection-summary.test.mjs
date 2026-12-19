@@ -109,6 +109,19 @@ test("computePhases labels a partial window with its actual years", () => {
   );
 });
 
+test("computePhases keeps whole-plan labels when rows run past the end-of-plan year", () => {
+  const full = computePhases(ROWS, [], { planStartYear: 2030, planEndYear: 2032 });
+  assert.equal(full.length, 1);
+  assert.equal(full[0].label, "Full Plan");
+
+  const milestones = [{ name: "Retire", year: 2032, critical: true, end: false }];
+  const withBoundary = computePhases(ROWS, milestones, { planStartYear: 2030, planEndYear: 2032 });
+  assert.deepEqual(
+    withBoundary.map((phase) => phase.label),
+    ["Start to Retire", "Retire to End of Plan"],
+  );
+});
+
 function projectionRead(overrides = {}) {
   return {
     plan: PLAN,

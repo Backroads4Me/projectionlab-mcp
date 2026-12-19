@@ -33,12 +33,7 @@ import {
 import { exportSections } from "../layout.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { planEventAddSummary } from "../changeSummary.js";
-import {
-  applyEventPathChanges,
-  eventWriteRefusal,
-  householdPersonIds,
-  planHousehold,
-} from "../eventFields.js";
+import { applyEventPathChanges, eventWriteRefusal } from "../eventFields.js";
 import {
   ADDABLE_EVENT_SECTIONS,
   EVENT_TOOL_SECTIONS,
@@ -124,7 +119,8 @@ const milestoneCriteriaSchema = z
   .max(5)
   .describe(
     "Required for section milestones. One or more criteria (at most five): year as { type: 'year', value: '2035-01-01' }; " +
-      "date as { type: 'date', value: '2035-06-01' }; age as { type: 'age', personId: 'me'|<id>, years: 65, precision: 'yearly' }; " +
+      "date as { type: 'date', value: '2035-06-01' }; age as { type: 'age', years: 65, precision?: 'yearly' }, the primary person's age " +
+      "(a personId other than 'me' is refused: no recorded export shows how ProjectionLab stores another person's age criterion); " +
       "a milestone reference as { type: 'milestone', value: '<milestone name or id>', modifier?: number|'include'|'exclude' }; " +
       "or a balance target as { type: 'netWorth'|'totalDebt', value: 1000000 }.",
   );
@@ -161,16 +157,17 @@ function timingValue(
 }
 
 /**
- * A milestone criterion in ProjectionLab's stored shape: age criteria carry
- * `personId`, `years` and `precision`, a milestone reference is resolved to
- * an id, and a balance target carries only its value. Fields the app does not
- * store on a criterion are refused even if a caller bypasses the schema.
+ * A milestone criterion in ProjectionLab's stored shape: an age criterion
+ * carries `years` and `precision` (recorded exports show no person field on a
+ * criterion, so only the primary person's age is written), a milestone
+ * reference is resolved to an id, and a balance target carries only its
+ * value. Fields the app does not store on a criterion are refused even if a
+ * caller bypasses the schema.
  */
 function normalizeMilestoneCriteria(
   criteria: readonly z.infer<typeof milestoneCriterionSchema>[],
   milestones: ReadonlyMap<string, string>,
   planName: unknown,
-  household: PlanObj | undefined,
 ): PlanObj[] {
   return criteria.map((criterion) => {
     const raw = criterion as unknown as Record<string, unknown>;
@@ -191,20 +188,11 @@ function normalizeMilestoneCriteria(
       );
     }
     if (criterion.type === "age") {
-      const personId = criterion.personId ?? "me";
-      if (typeof personId !== "string" || personId.trim().length === 0) {
+      if (criterion.personId !== undefined && criterion.personId !== "me") {
         throw new ProjectionLabError(
           "INVALID_INPUT",
-          "age criterion personId must be a non-empty household person id",
-          'Use "me" or a person id from the plan\'s household',
-        );
-      }
-      const personIds = householdPersonIds(household);
-      if (personIds && !personIds.includes(personId)) {
-        throw new ProjectionLabError(
-          "INVALID_INPUT",
-          `age criterion names personId "${personId}", which is not a household person (${personIds.join(", ")})`,
-          "Use a household person id from Current Finances, or the plan's own Starting Conditions when it is custom",
+          `age criterion names personId "${criterion.personId}"; only the primary person's age can be added`,
+          "Omit personId for the primary person's age. Add a milestone on another person's age in ProjectionLab",
         );
       }
       const precision = criterion.precision ?? "yearly";
@@ -215,12 +203,7 @@ function normalizeMilestoneCriteria(
           'Use "yearly"',
         );
       }
-      return {
-        type: "age",
-        personId,
-        years: criterion.years,
-        precision,
-      };
+      return { type: "age", years: criterion.years, precision };
     }
     if (criterion.type === "milestone") {
       return {
@@ -480,7 +463,6 @@ export function registerAddPlanEventTool(
         if (planIndex === -1) throw planNotFoundError(plans, planIdentifier);
         const plan = plans[planIndex] as PlanObj;
         const milestones = milestoneNames(plan);
-        const household = planHousehold(plan, exportSections(data).currentFinances);
 
         let event: PlanObj;
         if (section === "milestones") {
@@ -490,7 +472,6 @@ export function registerAddPlanEventTool(
               milestoneCriteria as z.infer<typeof milestoneCriterionSchema>[],
               milestones,
               plan.name,
-              household,
             ),
           });
         } else {

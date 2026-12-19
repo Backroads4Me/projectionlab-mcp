@@ -205,13 +205,12 @@ function milestoneCriterionText(
       return typeof target === "string" ? target : "not set";
     case "age": {
       const age = formatValue(criterion.years, undefined);
-      return criterion.owner === "spouse" ? `spouse age ${age}` : `age ${age}`;
+      return `age ${age}`;
     }
     case "netWorth":
     case "totalDebt": {
       const what = criterion.type === "netWorth" ? "net worth" : "total debt";
-      const basis = criterion.valueType === "$" ? "future dollars" : "today's dollars";
-      return `${what} ${formatValue(target, "dollars")} (${basis})`;
+      return `${what} ${formatValue(target, "dollars")}`;
     }
     case "milestone": {
       const name = milestones.get(String(target)) ?? String(target ?? "");

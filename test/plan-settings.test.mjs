@@ -611,7 +611,7 @@ test("timings normalize to ProjectionLab's stored shapes", () => {
       "gainHarvestingStrategy.start": { type: "milestone", value: "ms-college", modifier: "exclude" },
       "gainHarvestingStrategy.end": { type: "keyword", value: "now", modifier: -1 },
       "drawdownBlendingStrategy.start": { type: "year", value: "2035-01-01" },
-      "drawdownBlendingStrategy.end": { type: "date", value: "2035-06-15" },
+      "drawdownBlendingStrategy.end": { type: "year", value: "2040-01-01" },
     },
     "variables",
     context,
@@ -645,7 +645,7 @@ test("timings normalize to ProjectionLab's stored shapes", () => {
     modifier: -1,
   });
   assert.deepEqual(updated.drawdownBlendingStrategy.start, { type: "year", value: "2035-01-01" });
-  assert.deepEqual(updated.drawdownBlendingStrategy.end, { type: "date", value: "2035-06-15" });
+  assert.deepEqual(updated.drawdownBlendingStrategy.end, { type: "year", value: "2040-01-01" });
 });
 
 test("age timings default personId, precision and modifier, and identify the household person", () => {
@@ -694,6 +694,7 @@ test("timings refuse fields ProjectionLab does not store, unknown people and unk
     [{ type: "keyword", value: "now", modifier: "exclude" }, /keyword timing modifier/],
     [{ type: "milestone", value: "Unknown", modifier: "include" }, /No milestone matching/],
     [{ type: "year", value: "2035-06-01" }, /YYYY-01-01/],
+    [{ type: "date", value: "2035-06-15" }, /timing type must be one of keyword, milestone, year, age/],
   ];
   for (const [timing, pattern] of cases) {
     assert.throws(

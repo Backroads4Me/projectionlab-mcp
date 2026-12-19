@@ -797,6 +797,9 @@ template values it applies, marked "(default)", so the user can see them before
 confirming. In the `milestones` section it creates a custom milestone from
 `name` and `milestoneCriteria` (1-5 criteria), always marking it `removable:
 true`; it cannot create the built-in Retirement or Life Expectancy milestones.
+An age criterion is the primary person's age, `{ "type": "age", "years": 65 }`.
+A milestone on another person's age is refused, so add that one in
+ProjectionLab.
 
 Flexible Spending rules (Optimize > Flexible Spending) are
 `variables.flexSpending.points`, an array of `{ x, y }`: x is the market

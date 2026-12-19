@@ -58,6 +58,8 @@ test("getDataModelGroups returns the ProjectionLab 5 groups", () => {
 
   // v5 fields are export-shape unless a stored-value test on ProjectionLab 5 confirmed them
   const observedV5 = new Set([
+    "milestones.removable",
+    "milestones.createdOn",
     "variables.bondSettings.allocation",
     "variables.alignment.type",
     "variables.alignment.date",
@@ -356,7 +358,6 @@ test("getDataModelGroups returns the ProjectionLab 5 groups", () => {
     "income.hidden",
     "income.icon",
     "income.modifyAccount",
-    "milestones.removable",
     "priorities.customIcon",
     "priorities.goalIntent",
     "priorities.hidden",

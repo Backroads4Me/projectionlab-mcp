@@ -425,6 +425,28 @@ test("built-in milestones are never removable, while a removable: true one is", 
   assert.match(dry.body.summary, /remove milestone "Graduation"/);
 });
 
+test("a milestone made in ProjectionLab's UI (createdOn, no removable) is removable", async () => {
+  const { remove, state } = setup();
+  state().plans[0].milestones.push({ id: "ms-ui", name: "Paid Off", createdOn: "2026-12-18", criteria: [{ type: "netWorth", value: 2000000 }] });
+  const dry = await remove({ section: "milestones", eventIdentifier: "Paid Off" });
+  assert.equal(dry.body.dryRun, true, JSON.stringify(dry.body));
+  assert.match(dry.body.summary, /remove milestone "Paid Off"/);
+
+  state().plans[0].milestones.push({ id: "ms-locked", name: "Locked", createdOn: "2026-12-18", removable: false });
+  const locked = await remove({ section: "milestones", eventIdentifier: "Locked" });
+  assert.equal(locked.result.isError, true);
+  assert.match(locked.result.content[0].text, /built-in milestones/);
+});
+
+test("a built-in milestone id is refused even with createdOn", async () => {
+  const { remove, state } = setup();
+  const retirement = state().plans[0].milestones.find((m) => m.name === "Retirement");
+  retirement.createdOn = "2026-12-18";
+  const refused = await remove({ section: "milestones", eventIdentifier: "Retirement" });
+  assert.equal(refused.result.isError, true);
+  assert.match(refused.result.content[0].text, /built-in milestones/);
+});
+
 test("milestone input rules: name and criteria required, amount/timing refused, criteria only for milestones", async () => {
   const { add, actions } = setup();
   const cases = [

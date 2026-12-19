@@ -2503,7 +2503,8 @@ const PRIORITY_SURVEY_FIELDS: Record<string, DataModelField> = {
 const MILESTONE_SURVEY_FIELDS: Record<string, DataModelField> = {
   color: exportShape('Chart color of the milestone, a palette name such as "blue-lighten-1".'),
   icon: exportShape('Icon of the milestone, an "mdi-..." name.'),
-  removable: appCode("false on ProjectionLab's built-in milestones, which cannot be removed."),
+  removable: observed("true on custom milestones made in older ProjectionLab versions; absent on built-in milestones."),
+  createdOn: observed('Date a custom milestone was made in ProjectionLab\'s UI, such as "2026-12-18"; absent on built-in milestones.'),
   version: exportShape('Milestone format version; observed "0.2".'),
 };
 

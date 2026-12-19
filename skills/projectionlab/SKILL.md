@@ -782,8 +782,9 @@ exactly one of the patch inputs.
 
 Milestones: ProjectionLab always keeps a Retirement and a Life Expectancy
 milestone and disables deleting them in the app, so never remove either one.
-`projectionlab_remove_plan_event` removes a custom milestone only when it is
-`removable: true` and nothing references it; built-in milestones are refused.
+`projectionlab_remove_plan_event` removes a custom milestone (one with
+`removable: true` or a `createdOn` date) only when nothing references it;
+built-in milestones are refused.
 `projectionlab_update_plan_section` replaces the whole `milestones` array, so
 send both of them back in it. Its `sectionData` must also match the section's
 current container shape - an array for milestones, an object with an `events`

@@ -100,8 +100,8 @@ export function renderDataModelMarkdown(): string {
     "",
     "- Milestone settings (Whose Milestone, Count Progress From, Start a Chapter, Active in " +
       "This Plan, Marker on Charts, Warn if Never Reached) are not in the export.",
-    "- Built-in milestones (retirement, life expectancy) have no `removable: true` and cannot " +
-      "be deleted.",
+    "- Built-in milestones (retirement, life expectancy) carry neither `removable: true` nor " +
+      "`createdOn`, and cannot be deleted.",
     "- Events ProjectionLab generates, such as the Medicare expenses, carry " +
       '`_meta.deletion: "locked"`; leave them in place.',
     "- Derived figures are computed by the app and have no stored field: Monthly Benefit, " +

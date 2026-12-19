@@ -20,6 +20,20 @@ import { assertWritesSupported } from "./writeGuard.js";
 import { planEventRemoveSummary } from "../changeSummary.js";
 import { EVENT_TOOL_SECTIONS } from "../planEventTemplates.js";
 
+/** ProjectionLab's built-in milestones, which it always keeps in a plan. */
+const BUILT_IN_MILESTONE_IDS = new Set(["retirement", "spouseRetirement", "lifeExpectancy", "spouseLifeExpectancy"]);
+
+/**
+ * Whether a milestone is one the user added. ProjectionLab marks custom
+ * milestones made in its current UI with a `createdOn` date and older ones
+ * with `removable: true`; built-in milestones carry neither.
+ */
+function isCustomMilestone(event: PlanObj): boolean {
+  if (typeof event.id === "string" && BUILT_IN_MILESTONE_IDS.has(event.id)) return false;
+  if (event.removable === false) return false;
+  return event.removable === true || (typeof event.createdOn === "string" && event.createdOn !== "");
+}
+
 /**
  * Why ProjectionLab would not let this event be deleted, or undefined when it
  * would. The app's delete rule refuses an event grounded in a Current
@@ -31,8 +45,8 @@ function removalRefusal(section: string, event: PlanObj): string | undefined {
   if (event.generated === true) {
     return "ProjectionLab generates this item and keeps it in the plan";
   }
-  if (section === "milestones" && event.removable !== true) {
-    return "ProjectionLab keeps built-in milestones and marks only custom ones removable";
+  if (section === "milestones" && !isCustomMilestone(event)) {
+    return "ProjectionLab keeps built-in milestones; only custom milestones can be removed";
   }
   const meta = event._meta;
   if (meta && typeof meta === "object" && (meta as PlanObj).deletion === "locked") {
@@ -93,7 +107,7 @@ export function registerRemovePlanEventTool(
       description:
         "Removes ONE income, expense, or custom milestone item from ONE plan. Refuses items ProjectionLab " +
         "would not let you delete (generated or locked items, and debt payments tied to a " +
-        "Current Finances debt), built-in milestones without removable: true, and items another " +
+        "Current Finances debt), built-in milestones, and items another " +
         "part of the plan refers to by id. " +
         "When confirm is false (default), returns a dry run naming the item. " +
         "When confirm is true, auto-snapshots all plans, removes the item, and verifies; " +

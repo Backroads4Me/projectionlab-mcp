@@ -13,7 +13,14 @@ import { exportSections, sectionOf } from "../layout.js";
 import { v5AccountsKept } from "../currentFinances.js";
 import { log } from "../logger.js";
 import { containsSubset } from "../plans.js";
-import { findRedactedSecretPaths, keepStoredSecrets } from "../redact.js";
+import { findRedactedSecretPaths, keepStoredSecrets, redactSecrets } from "../redact.js";
+import {
+  createDiffBudget,
+  diffPlan,
+  type DiffBudget,
+  type EventSectionDiff,
+  type FieldSectionDiff,
+} from "../diff.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import {
   restoreCurrentFinancesSummary,
@@ -89,29 +96,36 @@ async function verify(
   }
 }
 
-// --- Plan diff helpers for enhanced dry-run ---
+// --- Plan diff for the dry run and the confirmed result ---
 
 function planName(plan: Obj): string {
   return String(plan.name ?? plan.id ?? "unnamed");
 }
 
-function countEvents(plan: Obj, section: string): number {
-  const data = plan[section];
-  if (Array.isArray(data)) return data.length;
-  if (data && typeof data === "object") {
-    const events = (data as Obj).events;
-    if (Array.isArray(events)) return events.length;
-  }
-  return 0;
-}
-
 interface PlanDiffEntry {
   name: string;
   status: "unchanged" | "modified" | "added" | "removed";
+  /** The plan sections whose contents differ, in plan-section order. */
+  changedSections?: string[];
+  /** The field-level diff of each changed section. */
+  sections?: Record<string, EventSectionDiff | FieldSectionDiff>;
+  /** Plan fields outside the sections that differ, as `path: "before → after"`. */
   changes?: Record<string, string>;
+  /** Plan field changes the diff budget left out of `changes`. */
+  omittedChanges?: number;
 }
 
-function diffPlans(current: unknown[], incoming: Obj[]): PlanDiffEntry[] {
+/**
+ * Compare the plans a restore would write with the live plans, matched by id.
+ * A matched plan is compared field by field with `diffPlan` (the
+ * projectionlab_diff engine, computed fields left out), so a plan reads as
+ * unchanged only when its contents match. One budget bounds the whole preview.
+ */
+function diffPlans(
+  current: unknown[],
+  incoming: Obj[],
+): { entries: PlanDiffEntry[]; budget: DiffBudget } {
+  const budget = createDiffBudget();
   const currentMap = new Map<string, Obj>();
   for (const p of current) {
     if (p && typeof p === "object") {
@@ -129,7 +143,6 @@ function diffPlans(current: unknown[], incoming: Obj[]): PlanDiffEntry[] {
 
   const result: PlanDiffEntry[] = [];
 
-  // Check incoming plans against current
   for (const [id, inPlan] of incomingMap) {
     const curPlan = currentMap.get(id);
     if (!curPlan) {
@@ -137,43 +150,33 @@ function diffPlans(current: unknown[], incoming: Obj[]): PlanDiffEntry[] {
       continue;
     }
 
-    const changes: Record<string, string> = {};
-    const sections = ["milestones", "income", "expenses", "accounts", "assets", "priorities"];
-    for (const sec of sections) {
-      const curCount = countEvents(curPlan, sec);
-      const newCount = countEvents(inPlan, sec);
-      if (curCount !== newCount) {
-        changes[sec] = `${curCount} → ${newCount} events`;
-      }
-    }
-
-    // Check simple scalar fields
-    const scalars = ["name", "retirementAge", "lifeExpectancy"];
-    for (const key of scalars) {
-      if (
-        curPlan[key] !== undefined &&
-        inPlan[key] !== undefined &&
-        JSON.stringify(curPlan[key]) !== JSON.stringify(inPlan[key])
-      ) {
-        changes[key] = `${JSON.stringify(curPlan[key])} → ${JSON.stringify(inPlan[key])}`;
-      }
-    }
-
-    if (Object.keys(changes).length > 0) {
-      result.push({ name: planName(inPlan), status: "modified", changes });
-    } else {
+    const diff = diffPlan(curPlan, inPlan, budget);
+    if (!diff.changed) {
       result.push({ name: planName(inPlan), status: "unchanged" });
+      continue;
     }
+    const changedSections = diff.changedSections ?? [];
+    const sections: Record<string, EventSectionDiff | FieldSectionDiff> = {};
+    for (const section of changedSections) {
+      const sectionDiff = diff.sections?.[section];
+      if (sectionDiff) sections[section] = sectionDiff;
+    }
+    result.push({
+      name: planName(inPlan),
+      status: "modified",
+      ...(changedSections.length > 0 ? { changedSections, sections } : {}),
+      ...(diff.changes ? { changes: diff.changes } : {}),
+      ...(diff.omittedChanges ? { omittedChanges: diff.omittedChanges } : {}),
+    });
   }
 
-  // Check for removed plans
   for (const [id, curPlan] of currentMap) {
     if (!incomingMap.has(id)) {
       result.push({ name: planName(curPlan), status: "removed" });
     }
   }
 
-  return result;
+  return { entries: result, budget };
 }
 
 export function registerRestoreTools(
@@ -336,11 +339,12 @@ export function registerRestoreTools(
         await assertWritesSupported(bridge, ["restorePlans"]);
         const exportData = await bridge.exportData({ fresh: true });
         const currentPlans = exportSections(exportData).plans;
-        const diff = diffPlans(currentPlans, plans);
+        const { entries, budget } = diffPlans(currentPlans, plans);
+        const planDiff = redactSecrets(entries, { byName: true });
         const summary = restorePlansSummary({
           currentCount: currentPlans.length,
           incomingCount: plans.length,
-          planDiff: diff,
+          planDiff,
         });
 
         if (!confirm) {
@@ -354,7 +358,13 @@ export function registerRestoreTools(
                     operation: "restorePlans",
                     currentPlanCount: currentPlans.length,
                     incomingPlanCount: plans.length,
-                    planDiff: diff,
+                    planDiff,
+                    ...(budget.omittedFieldChanges > 0
+                      ? { omittedFieldChanges: budget.omittedFieldChanges }
+                      : {}),
+                    ...(budget.omittedEntries > 0
+                      ? { omittedEntries: budget.omittedEntries }
+                      : {}),
                     summary,
                     warning:
                       "This will REPLACE ALL plans. Set confirm=true to proceed.",
@@ -383,7 +393,7 @@ export function registerRestoreTools(
                   ...writeContextFields(written),
                   verified,
                   ...(detail ? { verificationDetail: detail } : {}),
-                  planDiff: diff,
+                  planDiff,
                   summary,
                   message: verified
                     ? "All plans replaced and verified. Snapshot saved."

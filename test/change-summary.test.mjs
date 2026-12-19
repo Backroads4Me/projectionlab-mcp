@@ -263,9 +263,44 @@ test("restore_plans names each plan it adds, removes or changes", async () => {
     dry.summary,
     "Replace all plans (2 → 1):\n" +
       '- Remove plan "Retire Early"\n' +
-      "- 1 other plan replaced, with the same name and item counts\n" +
+      "- 1 other plan replaced, with the same contents\n" +
       "A backup is taken first, so this can be undone.",
   );
+});
+
+test("restore_plans reports a plan whose fields differ with the same item counts", async () => {
+  const state = v5Export();
+  const call = tools(v5Bridge(state));
+  const incoming = structuredClone(state.documents.plans);
+  incoming[0].milestones[0].criteria = [{ type: "year", value: 2040 }];
+  incoming[0].expenses.events[0].amount = 45000;
+  incoming[0].lastUpdated = 999;
+  const dry = await call("projectionlab_restore_plans", { plans: incoming });
+  const main = dry.planDiff.find((entry) => entry.name === "Main Plan");
+  assert.equal(main.status, "modified");
+  assert.deepEqual(main.changedSections, ["expenses", "milestones"]);
+  assert.equal(main.sections.expenses.modifiedCount, 1);
+  assert.equal(main.changes, undefined);
+  assert.equal(dry.planDiff.find((entry) => entry.name === "Retire Early").status, "unchanged");
+  assert.equal(
+    dry.summary,
+    "Replace all plans (2 → 2):\n" +
+      '- Change plan "Main Plan": expenses, milestones\n' +
+      "- 1 other plan replaced, with the same contents\n" +
+      "A backup is taken first, so this can be undone.",
+  );
+});
+
+test("restore_plans names a changed plan field outside the sections", async () => {
+  const state = v5Export();
+  const call = tools(v5Bridge(state));
+  const incoming = structuredClone(state.documents.plans);
+  incoming[1].name = "Retire Later";
+  const dry = await call("projectionlab_restore_plans", { plans: incoming });
+  const renamed = dry.planDiff.find((entry) => entry.name === "Retire Later");
+  assert.equal(renamed.status, "modified");
+  assert.deepEqual(renamed.changes, { name: '"Retire Early" → "Retire Later"' });
+  assert.match(dry.summary, /- Change plan "Retire Later": name\n/);
 });
 
 test("restore_current_finances names the accounts it keeps", async () => {

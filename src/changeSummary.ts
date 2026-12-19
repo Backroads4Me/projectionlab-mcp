@@ -462,6 +462,7 @@ export function restorePlansSummary(input: {
   planDiff: readonly {
     name: string;
     status: "unchanged" | "modified" | "added" | "removed";
+    changedSections?: readonly string[];
     changes?: Record<string, string>;
   }[];
 }): string {
@@ -470,18 +471,18 @@ export function restorePlansSummary(input: {
     .map((entry) => {
       if (entry.status === "added") return `Add plan ${quoted(entry.name)}`;
       if (entry.status === "removed") return `Remove plan ${quoted(entry.name)}`;
-      const parts = Object.entries(entry.changes ?? {}).map(
-        ([key, change]) => `${sectionTitle(key).toLowerCase()} ${change}`,
-      );
+      const fields = new Set(Object.keys(entry.changes ?? {}).map((path) => path.split(".")[0]));
+      const parts = [
+        ...(entry.changedSections ?? []).map((section) => sectionTitle(section).toLowerCase()),
+        ...[...fields].map((field) => pathWords(field).toLowerCase()),
+      ];
       return parts.length > 0
-        ? `Change plan ${quoted(entry.name)}: ${parts.join("; ")}`
+        ? `Change plan ${quoted(entry.name)}: ${parts.join(", ")}`
         : `Replace plan ${quoted(entry.name)}`;
     });
   const unchanged = input.planDiff.filter((e) => e.status === "unchanged").length;
   if (unchanged > 0) {
-    lines.push(
-      `${unchanged} other plan${unchanged === 1 ? "" : "s"} replaced, with the same name and item counts`,
-    );
+    lines.push(`${unchanged} other plan${unchanged === 1 ? "" : "s"} replaced, with the same contents`);
   }
   return render(
     `Replace all plans (${input.currentCount} → ${input.incomingCount}):`,

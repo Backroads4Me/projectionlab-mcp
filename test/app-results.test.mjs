@@ -301,6 +301,26 @@ test("readChanceOfSuccess matches legacy output across normal, dirty, running, n
   assert.deepEqual(await readChanceOfSuccess(storeBridge), await readChanceOfSuccess(legacyBridge));
 });
 
+test("readChanceOfSuccess leaves out the starting-balance row that shares its year with the first projected year", async () => {
+  const { storeBridge } = makeBridges();
+  page.stores.get("plan").simulationRun.data[0].calendarYear = 2031;
+
+  const full = await readChanceOfSuccess(storeBridge, { metric: "netWorth", percentiles: ["Median"] });
+  assert.deepEqual(
+    full.percentiles.netWorth.map((entry) => [entry.year, entry.values.Median]),
+    [[2031, 200], [2032, null]],
+  );
+
+  const ranged = await readChanceOfSuccess(storeBridge, { metric: "netWorth", percentiles: ["Median"], fromYear: 2031, toYear: 2031 });
+  assert.deepEqual(ranged.percentiles.netWorth.map((entry) => [entry.year, entry.values.Median]), [[2031, 200]]);
+});
+
+test("readChanceOfSuccess keeps a first row with its own year", async () => {
+  const { storeBridge } = makeBridges();
+  const result = await readChanceOfSuccess(storeBridge, { metric: "netWorth", percentiles: ["Median"] });
+  assert.deepEqual(result.percentiles.netWorth[0].values.Median, 100);
+});
+
 test("account gate and missing account behave identically through projection tools", async () => {
   const { storeBridge, legacyBridge } = makeBridges();
   const newTools = registerTools(storeBridge);

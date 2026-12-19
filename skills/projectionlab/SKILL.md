@@ -404,7 +404,8 @@ tab. None needs "Enable agent plan edits", because none changes plan data.
 - `projectionlab_get_chance_of_success` reads the latest run without starting
   one: progress while it runs (call again while `running: true`), then the
   chance of success, the outcome counts, percentile bands for each chart
-  metric, the milestone table and the run's settings.
+  metric, the milestone table and the run's settings. The bands begin with
+  the first projected year and leave out the starting balance.
 
 Using them:
 

@@ -754,11 +754,17 @@ export function chanceOfSuccessFromStores(
   const to = isNumber(options.toYear) ? options.toYear : Infinity;
   const metaObj = isObject(meta) ? meta : undefined;
   const retirementRow = rowAt(rows, metaObj?.retirementYearXVal);
+  // ProjectionLab's first row is the starting-balance snapshot when it shares
+  // its calendar year with the next row. Every percentile is equal there, so
+  // the bands leave it out and begin with the first projected year.
+  const startRow = rows.length > 1 && rows[0].calendarYear === rows[1].calendarYear ? rows[0] : null;
+  const firstRow = startRow ? rows[1] : rows[0];
   const endRow = rows.find((row) => row.yearIndex === metaObj?.endOfPlanYearIndex) ?? rows[rows.length - 1];
   const wanted = (row: RowSummary): boolean =>
-    ranged
+    row !== startRow &&
+    (ranged
       ? row.calendarYear >= from && row.calendarYear <= to
-      : row === rows[0] || row === retirementRow || row === endRow || row.yearIndex % 10 === 0;
+      : row === firstRow || row === retirementRow || row === endRow || row.yearIndex % 10 === 0);
 
   const labels =
     Array.isArray(options.percentiles) && options.percentiles.length > 0

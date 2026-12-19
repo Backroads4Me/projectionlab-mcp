@@ -441,7 +441,8 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         "Reads the active plan's latest Chance of Success run from the user's ProjectionLab tab, without " +
         "starting one: progress while it runs; when done, ProjectionLab's Chance of Success figure, the " +
         "outcome counts, percentile bands of each chart metric (at the start, retirement, end of plan and " +
-        "every tenth year, or a year range), the milestone table and the run's settings. `stale: true` means " +
+        "every tenth year, or a year range; the bands begin with the first projected year and leave out the " +
+        "starting balance), the milestone table and the run's settings. `stale: true` means " +
         "the run is out of date and `staleReason` says why. To wait for a fresh run, pass exactly one of: " +
         "`afterRunRevision`, set to the `chanceOfSuccessRunRevision` a confirmed write returned (the run must " +
         "be newer than it), or `runRevision`, set to the `runRevision` projectionlab_run_chance_of_success or " +

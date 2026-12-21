@@ -36,6 +36,8 @@ assistant, for example in Claude Desktop's `claude_desktop_config.json`:
 
 For Claude Code and other assistants, see
 [Adding the server to your MCP host](REFERENCE.md#adding-the-server-to-your-mcp-host).
+This server registers 35 tools, so if your assistant offers deferred, lazy, or
+on-demand MCP tool loading, turn that option on when adding the server.
 
 **4. Restart your assistant.** It starts the server, which creates the browser
 connection token on first start at `~/.projectionlab-mcp/ws-token`.

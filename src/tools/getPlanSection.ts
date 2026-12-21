@@ -63,47 +63,36 @@ export function registerGetPlanSectionTool(
     {
       title: "Get Plan Section",
       description:
-        "Returns a specific section of a plan (e.g., just milestones, income, expenses, " +
-        "accounts, variables, etc.). Much smaller than a full plan export. " +
-        "Narrow further with eventIdentifier (single event by name/ID) or path " +
-        "(dot-path within the section, e.g. 'events[2].rothConversions'). " +
-        "Set listPaths=true to flatten the selected object into discrete, typed dot paths " +
-        "that can be used with projectionlab_update_plan_event pathChanges. " +
-        "Use this for targeted analysis of a specific aspect of a plan. " +
+        "Returns one section of a plan (smaller than a full plan read), optionally narrowed to one event or dot-path, or flattened with listPaths=true for projectionlab_update_plan_event pathChanges. " +
         SWITCHED_OFF_TOOL_NOTE,
       inputSchema: {
         planIdentifier: z
           .string()
           .trim()
           .min(1)
-          .describe(
-            "Plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID",
-          ),
+          .describe("Plan name (case-insensitive exact or unique partial match) or exact plan ID"),
         section: z
           .enum(PLAN_SECTIONS)
-          .describe("Which section of the plan to return"),
+          .describe("Plan section to return"),
         eventIdentifier: z
           .string()
           .trim()
           .min(1)
           .optional()
           .describe(
-            "Return only the event whose name (case-insensitive; a partial match must identify exactly one event) or ID matches. " +
-              "On ProjectionLab 5 the ID of the Current Finances account or asset an account, asset or priority event links to also matches. " +
-              "Only valid for event-based sections (income, expenses, accounts, assets, milestones, priorities).",
+            "Select one event by name (case-insensitive exact or unique partial match), event ID, or linked Current Finances account/asset ID (event sections only).",
           ),
         path: z
           .string()
           .optional()
           .describe(
-            "Dot-path within the section to return, e.g. 'events[2].rothConversions'. " +
-              "Applied after eventIdentifier if both are given (path is then relative to the event).",
+            "Dot-path within the section (or relative to eventIdentifier when both are set), e.g. 'events[2].rothConversions'.",
           ),
         listPaths: z
           .boolean()
           .default(false)
           .describe(
-            "Flatten the selected object into addressable leaf paths with current values and JSON types. Arrays remain intact, except one milestone's criteria, listed by index (criteria.0.value). On one ProjectionLab 5 event linked to Current Finances, paths marked syncedFrom take their value from the linked item, and plan writes to them are refused.",
+            "Flatten into typed leaf paths (arrays stay intact except milestone criteria, e.g. criteria.0.value; paths marked syncedFrom sync from Current Finances and cannot be edited on the plan).",
           ),
       },
       annotations: {

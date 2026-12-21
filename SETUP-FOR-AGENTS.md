@@ -21,7 +21,7 @@ You are setting this up for a **non-technical user**. Explain each thing you nee
   }
 }
 ```
-The config location varies by host; see [Adding the server to your MCP host](https://github.com/Backroads4Me/projectionlab-mcp/blob/main/REFERENCE.md#adding-the-server-to-your-mcp-host) for common ones. Have the user restart the host so it starts the server. On first start the server creates the browser connection token at `~/.projectionlab-mcp/ws-token`.
+The config location varies by host; see [Adding the server to your MCP host](https://github.com/Backroads4Me/projectionlab-mcp/blob/main/REFERENCE.md#adding-the-server-to-your-mcp-host) for common ones. This server registers 35 tools, so if the user's MCP host supports deferred, lazy, or on-demand MCP tool loading, enable that option when registering it. Have the user restart the host so it starts the server. On first start the server creates the browser connection token at `~/.projectionlab-mcp/ws-token`.
 
 **4. Connect the browser.** The server reaches ProjectionLab through the user's own browser. Pick the path that fits:
 

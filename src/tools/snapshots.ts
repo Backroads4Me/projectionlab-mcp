@@ -78,43 +78,25 @@ export function registerSnapshotTools(
     {
       title: "Rollback to Snapshot",
       description:
-        "Restores ProjectionLab data from a previously saved snapshot. " +
-        "Choose the snapshot with exactly one of snapshotId (an exact ID), " +
-        "nBack (how many snapshots back, 1 being the most recent) or " +
-        "beforeTime (the latest snapshot strictly before an ISO 8601 time " +
-        "carrying an explicit Z or ±HH:MM offset). " +
-        "nBack and beforeTime rank snapshots newest first, the order " +
-        "projectionlab_list_snapshots shows, and count every saved snapshot " +
-        "including the pre-rollback snapshot a confirmed rollback writes, so " +
-        "nBack 1 is the top of that list. " +
-        "When confirm is false (default), shows the resolved snapshot and what " +
-        "the rollback would restore. " +
-        "When confirm is true, applies the rollback by calling the appropriate restore methods. " +
-        "Use projectionlab_list_snapshots to find available snapshot IDs.",
+        "Restores ProjectionLab data from a saved snapshot (list IDs with projectionlab_list_snapshots). " +
+        "Supply exactly one of `snapshotId`, `nBack`, or `beforeTime`. " +
+        "confirm=false (default) previews the resolved snapshot and sections to restore; confirm=true snapshots current state and restores.",
       inputSchema: {
         snapshotId: z
           .string()
           .optional()
-          .describe(
-            "Exact ID of the snapshot to restore. Supply exactly one of snapshotId, nBack or beforeTime.",
-          ),
+          .describe("Exact snapshot ID to restore."),
         nBack: z
           .number()
           .optional()
           .describe(
-            "How many snapshots back to restore, a positive integer with 1 as the most recent. " +
-              "Counts every saved snapshot, including the pre-rollback snapshot a confirmed rollback writes, " +
-              "in the same newest-first order as projectionlab_list_snapshots. " +
-              "Supply exactly one of snapshotId, nBack or beforeTime.",
+            "Snapshots back (positive integer, 1 = newest in projectionlab_list_snapshots order, counting pre-rollback snapshots too).",
           ),
         beforeTime: z
           .string()
           .optional()
           .describe(
-            "ISO 8601 time carrying an explicit Z or ±HH:MM offset, such as 2026-11-08T15:30:00Z or " +
-              "2026-11-08T15:30:00+02:00; restores the latest snapshot taken strictly before it. " +
-              "Times without an offset and bare dates are refused because their instant is ambiguous. " +
-              "Supply exactly one of snapshotId, nBack or beforeTime.",
+            "Latest snapshot strictly before an ISO 8601 time with explicit Z or ±HH:MM offset (e.g. 2026-11-08T15:30:00Z; bare dates and offset-free times are refused).",
           ),
         confirm: z
           .boolean()

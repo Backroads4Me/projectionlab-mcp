@@ -195,33 +195,23 @@ export function registerUpdatePlanSectionTool(
     {
       title: "Update Plan Section",
       description:
-        "Safely updates ONE section of ONE plan. Replaces the specified section " +
-        "(e.g., income, expenses, accounts) while leaving all other sections and plans untouched. " +
-        "When confirm is false (default), returns a dry-run diff (added/removed/modified events " +
-        "with field-level changes) showing what would change. " +
-        "When confirm is true, auto-snapshots all plans, rebuilds with the updated section, " +
-        "and calls restorePlans. " +
-        "Prefer projectionlab_update_plan_event when changing a single event - it is smaller and safer. " +
-        "On ProjectionLab 5, a change to a field a linked account, asset or priority event takes " +
-        "from the item it links to is refused; change it with projectionlab_update_account. " +
-        "IMPORTANT: Always fetch fresh section data via projectionlab_get_plan_section before " +
-        "constructing sectionData - never mutate from stale data. Pass the dry-run's planVersion " +
-        "as expectedPlanVersion when confirming so a plan saved in the meantime is not overwritten.",
+        "Replaces ONE full section of ONE plan while leaving other sections and plans untouched (prefer projectionlab_update_plan_event for single-event edits). " +
+        "Changes to fields a linked account, asset, or priority event syncs from Current Finances are refused; edit those with projectionlab_update_account. " +
+        "Always fetch fresh data via projectionlab_get_plan_section first, and pass the dry-run's planVersion as expectedPlanVersion when confirming so concurrent saves in ProjectionLab are not overwritten. " +
+        "confirm=false (default) returns a dry-run diff; confirm=true auto-snapshots all plans and writes.",
       inputSchema: {
         planIdentifier: z
           .string()
           .trim()
           .min(1)
-          .describe(
-            "Plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID",
-          ),
+          .describe("Plan name (case-insensitive exact or unique partial match) or exact plan ID"),
         section: z
           .enum(PLAN_SECTIONS)
-          .describe("Which section of the plan to update"),
+          .describe("Plan section to replace"),
         sectionData: z
           .unknown()
           .describe(
-            "Complete replacement data for the section. Must be the full section, not a partial patch, and in the section's container shape: an array for milestones, an object with an events array for income, expenses, accounts, assets and priorities, an object for variables, montecarlo and withdrawalStrategy. null, primitives and mismatched shapes are refused.",
+            "Full replacement section matching its container shape: array for milestones; { events: [...] } object for income, expenses, accounts, assets, priorities; object for variables, montecarlo, withdrawalStrategy.",
           ),
         confirm: z
           .boolean()
@@ -233,7 +223,7 @@ export function registerUpdatePlanSectionTool(
           .string()
           .optional()
           .describe(
-            "planVersion from the dry-run. When set, the confirmed write is refused if the plan was saved in ProjectionLab after the preview.",
+            "Dry-run planVersion; refuses the confirmed write if the plan changed in ProjectionLab meanwhile.",
           ),
       },
       annotations: {

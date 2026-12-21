@@ -60,20 +60,18 @@ const selectorSchema = z
     snapshotId: z
       .string()
       .optional()
-      .describe(
-        "Exact ID of a saved snapshot, from projectionlab_list_snapshots. Supply exactly one of snapshotId, nBack or beforeTime.",
-      ),
+      .describe("Exact snapshot ID from projectionlab_list_snapshots."),
     nBack: z
       .number()
       .optional()
       .describe(
-        "How many snapshots back, a positive integer with 1 as the most recent, counted in the same newest-first order as projectionlab_list_snapshots. Supply exactly one of snapshotId, nBack or beforeTime.",
+        "Snapshots back (positive integer, 1 = newest, matching projectionlab_list_snapshots order).",
       ),
     beforeTime: z
       .string()
       .optional()
       .describe(
-        "ISO 8601 time carrying an explicit Z or ±HH:MM offset, such as 2026-11-08T15:30:00Z; picks the latest snapshot taken strictly before it. Supply exactly one of snapshotId, nBack or beforeTime.",
+        "Latest snapshot strictly before an ISO 8601 time with explicit Z or ±HH:MM offset.",
       ),
   })
   .strict();
@@ -280,59 +278,25 @@ export function registerDiffTool(
     {
       title: "Diff Snapshots Over Time, or Two Plans Against Each Other",
       description:
-        "Reports field-level differences, read-only: it never writes and never " +
-        "snapshots, so it works while plan edits are turned off. Two modes, told apart by the " +
-        "arguments you supply. " +
-        "Points in time: from is required and names a saved snapshot with exactly " +
-        "one of snapshotId, nBack or beforeTime, resolved the way " +
-        "projectionlab_rollback resolves them. " +
-        "to is optional: another snapshot selector, or omitted to compare against the data in " +
-        "ProjectionLab right now. " +
-        "Only the data sections the from snapshot holds are compared, and when to is a snapshot, " +
-        "only the sections both hold; comparedSections says which. " +
-        "For plans it reports plans added, removed and changed, and within a changed plan the " +
-        "events added, removed and modified per section, each modification as " +
-        "\"path\": \"before → after\" dot paths you can read back with projectionlab_get_plan_section " +
-        "or patch with projectionlab_update_plan_event. " +
-        "Computed plan fields (lastUpdated, simKey, meta) are left out, so a plan ProjectionLab " +
-        "merely re-saved reads as unchanged. " +
-        "For Current Finances it reports rows added, removed and modified by id within each " +
-        "collection. " +
-        "Use it to confirm a write landed as intended, to explain to the user what changed, or to " +
-        "see what projectionlab_rollback would undo before rolling back. " +
-        "Narrow the output with planIdentifier (plan name or ID) and section. " +
-        "Two plans: planA and planB name two different plans and compare one against the " +
-        "other, so a plan rebuilt by hand in the ProjectionLab UI can be checked against " +
-        "the original. Both plans are read from the live app, or from one snapshot when " +
-        "from is also given; planA and planB cannot be combined with to or planIdentifier. " +
-        "Events match by name plus occurrence. The fields that say which plan an object is " +
-        "(the plan's id and name, each event's own id) and the computed fields are left " +
-        "out, as is each event's random key, which ProjectionLab assigns when the event is " +
-        "created, so re-entering the same event does not read as a difference. A reference " +
-        "from one event to another event of the same plan, such as a " +
-        "milestone id in a start or end condition, is compared by the event it names, so " +
-        "the same milestone still compares equal under the unrelated ids two plans store. " +
-        "Each section reports onlyInA, onlyInB, different (each with \"path\": \"planA " +
-        "value → planB value\") and sameCount; planSettings reports the plan's own fields " +
-        "outside the sections. Use it to answer \"does the plan I rebuilt match the " +
-        "original?\" " +
-        "In either mode pathsOnly: true reports the paths that differ with no values, for " +
-        "a comparison whose values are private. " +
-        "Any value whose path names a credential (apiKey, token, password, ...) is reported as " +
-        "[REDACTED] rather than shown, and a value longer than 200 characters is truncated with its " +
-        "original length. Output is capped at " +
-        `${FIELD_CHANGE_CAP} field changes, with omittedFieldChanges and per-entry ` +
-        "omittedChanges counting the rest; a difference past the cap is still counted as changed.",
+        "Read-only field-level diff (never writes or snapshots; works while plan edits are off). " +
+        "Two modes: " +
+        "(1) Points in time: pass `from` (required snapshot) and optional `to` (snapshot, or omit for live data) " +
+        "to verify a write or preview what projectionlab_rollback would undo; narrow plans with planIdentifier and section. " +
+        "Compares overlapping saved sections (plans, Current Finances rows by id, settings, progress, accountHistory), omitting computed plan fields (lastUpdated, simKey, meta), and reports " +
+        "dot-path \"before → after\" changes usable with projectionlab_get_plan_section or projectionlab_update_plan_event. " +
+        "(2) Two plans: pass `planA` and `planB` (never with `to` or `planIdentifier`; optional `from` reads both from one snapshot) " +
+        "to compare two plans, matching events by name plus occurrence and normalizing plan/event IDs, random keys, and same-plan milestone references so a hand-rebuilt plan matches its original. " +
+        `Output is capped at ${FIELD_CHANGE_CAP} field changes; credentials are [REDACTED].`,
       inputSchema: {
         from: selectorSchema
           .optional()
           .describe(
-            "The baseline side, whose values are reported as before: one saved snapshot, selected like projectionlab_rollback does. Required to compare points in time. With planA and planB it is optional and names the one snapshot both plans are read from.",
+            "Baseline snapshot (supply one of snapshotId, nBack, or beforeTime). Required for points-in-time diffs; optional with planA/planB to read both plans from that snapshot.",
           ),
         to: selectorSchema
           .optional()
           .describe(
-            "The side whose values are reported as after: another saved snapshot, or omit it to compare against the live data read from ProjectionLab now. Points-in-time mode only; never combine it with planA or planB.",
+            "Comparison snapshot (one of snapshotId, nBack, or beforeTime), or omit for live ProjectionLab data. Points-in-time mode only.",
           ),
         planIdentifier: z
           .string()
@@ -340,7 +304,7 @@ export function registerDiffTool(
           .min(1)
           .optional()
           .describe(
-            "Report one plan only: plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID. Points-in-time mode only; name the plans with planA and planB instead.",
+            "Filter points-in-time diff to one plan by name (case-insensitive exact or unique partial match) or exact ID. Never combine with planA/planB.",
           ),
         planA: z
           .string()
@@ -348,7 +312,7 @@ export function registerDiffTool(
           .min(1)
           .optional()
           .describe(
-            "Compare two different plans instead of two points in time: the plan whose values are reported first, by plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID. Supply planA and planB together, never with to or planIdentifier.",
+            "First plan in a plan-to-plan diff (case-insensitive exact or unique partial name, or exact ID). Must be paired with planB; never combine with to or planIdentifier.",
           ),
         planB: z
           .string()
@@ -356,20 +320,16 @@ export function registerDiffTool(
           .min(1)
           .optional()
           .describe(
-            "The second plan of a plan-to-plan comparison, whose values are reported second in each \"A → B\" pair. Supply it together with planA.",
+            "Second plan in a plan-to-plan diff (case-insensitive exact or unique partial name, or exact ID), paired with planA.",
           ),
         section: z
           .enum(PLAN_SECTIONS)
           .optional()
-          .describe(
-            "Compare one plan section only, such as income or expenses. Plan settings outside the sections are still compared.",
-          ),
+          .describe("Compare one plan section only (plan settings outside sections are still compared)."),
         pathsOnly: z
           .boolean()
           .optional()
-          .describe(
-            "Report the paths that differ with no values, for a comparison whose values are private. Works in both modes.",
-          ),
+          .describe("Report differing paths without values for privacy."),
       },
       annotations: {
         readOnlyHint: true,

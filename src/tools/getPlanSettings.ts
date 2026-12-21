@@ -27,37 +27,20 @@ export function registerGetPlanSettingsTool(
     {
       title: "Get Plan Settings",
       description:
-        "Lists discrete, path-addressable configuration values for one plan. " +
-        "Covers general assumptions and tax controls (variables), Chance of Success " +
-        "configuration (the montecarlo section; trials over historical market periods, " +
-        "with randomized sampling as an option), and withdrawal strategy settings (a " +
-        "compare mode that replaces most other plan events while it is enabled). " +
-        "Nested objects are flattened to dot paths while " +
-        "ordered arrays remain intact. Advanced rate schedules also expose indexed control-point " +
-        "fields so one year or rate can be patched without replacing the schedule. Use the returned " +
-        "paths and JSON types with " +
-        "projectionlab_update_plan_settings. " +
-        "The result also carries planSelection, the workspace's plan settings " +
-        "(active and baseline plan ids, alignment, tabs); a value the export leaves null reads " +
-        "'not reported'. " +
-        "It lists only paths stored in the plan: a setting the user never changed, such as " +
-        "the Roth conversion annual cap, can be absent. projectionlab://data-model lists every " +
-        "known setting. " +
+        "Lists typed, path-addressable settings for one plan (`variables`, `montecarlo`, and `withdrawalStrategy`, which replaces most plan events while enabled) plus workspace `planSelection`, for use with projectionlab_update_plan_settings. " +
+        "Flattens nested objects to dot-paths while keeping arrays intact (advanced rate schedules also expose indexed control points). " +
+        "Lists only paths stored in the plan; unset optional settings may be absent (see projectionlab://data-model). " +
         SWITCHED_OFF_TOOL_NOTE,
       inputSchema: {
         planIdentifier: z
           .string()
           .trim()
           .min(1)
-          .describe(
-            "Plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID",
-          ),
+          .describe("Plan name (case-insensitive exact or unique partial match) or exact plan ID"),
         section: z
           .enum(PLAN_SETTING_SECTIONS)
           .optional()
-          .describe(
-            "Return only one settings section. Omit to return all supported settings sections.",
-          ),
+          .describe("Return one settings section only (default: all)."),
       },
       annotations: {
         readOnlyHint: true,

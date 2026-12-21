@@ -71,27 +71,15 @@ export function registerListChangesTool(
     {
       title: "List Recent Changes",
       description:
-        "Lists the confirmed writes since this server process started, oldest first, each with " +
-        "the projectionlab_rollback call that undoes it. A write counts once it is confirmed, " +
-        "because that is when its backup is saved, so a dry run never appears here. Each entry " +
-        "gives the time, the operation, the data sections the backup holds, the change in plain " +
-        "words, and the undo. The backup records the operation and its sections, not which plan " +
-        "or item changed, so use projectionlab_diff with the entry's snapshotId to see values. " +
-        "A rollback restores a whole section, so undoing one change also undoes every later " +
-        "write to the same section; it is itself a dry run until confirm is true. " +
-        "The list comes from the snapshot folder every server process on this machine shares, " +
-        "so a write another MCP host's server made in the same window is listed too. " +
-        "Defaults to the changes made since this server process started; pass since to list a " +
-        "wider or narrower window.",
+        "Lists confirmed writes oldest first (dry runs never appear) from the machine-shared snapshot folder, each with its timestamp, operation, saved sections, plain-language summary, and projectionlab_rollback undo call. " +
+        "Use projectionlab_diff with an entry's snapshotId to inspect field values. " +
+        "A rollback restores a whole section, so undoing one change also undoes every later write to the same section; it is itself a dry run until confirm is true.",
       inputSchema: {
         since: z
           .string()
           .optional()
           .describe(
-            "ISO 8601 time carrying an explicit Z or ±HH:MM offset, such as 2026-11-08T15:30:00Z " +
-              "or 2026-11-08T15:30:00+02:00; lists the changes at or after it. Omit it to list " +
-              "the changes taken since this server process started. Times " +
-              "without an offset and bare dates are refused because their instant is ambiguous.",
+            "List changes at or after an ISO 8601 time with explicit Z or ±HH:MM offset (default: since this server process started; bare dates and offset-free times are refused).",
           ),
       },
       annotations: {

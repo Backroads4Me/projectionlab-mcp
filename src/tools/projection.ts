@@ -220,37 +220,27 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
           .max(20)
           .optional()
           .describe(
-            "More per-year values. A chart metric key (for example investableAssets, netIncome, " +
-              "effectiveTaxRate, wr) gives its total. \"category.selector\" gives that category's line items " +
-              "(id, name, type, section, amount) whose id is the selector or starts with \"selector:\", or whose " +
-              "type is the selector; \"category.*\" gives all of them. ACA and tax examples: subsidies.acaSubsidies " +
-              "(Premium Tax Credit), subsidies.acaMagi (ACA MAGI), subsidies.federalPovertyLevelPercent, " +
-              "taxableIncome.acaPremiumTaxCredit, income.rothConversions (Roth conversions), " +
-              "expenses.health-care. A row field or a dotted path into one (for example endingValues, " +
-              "filerVariables.total.irmaaMagi) gives its value.",
+            "Extra yearly values: a chart metric key (investableAssets, netIncome, effectiveTaxRate, wr); " +
+              "\"category.selector\" for category line items matching exact id, \"selector:\" prefix, or type (\"category.*\" for all; " +
+              "e.g. subsidies.acaSubsidies, subsidies.acaMagi, subsidies.federalPovertyLevelPercent, taxableIncome.acaPremiumTaxCredit, income.rothConversions, expenses.health-care); " +
+              "or a row field/dot-path (e.g. endingValues, filerVariables.total.irmaaMagi).",
           ),
         allEvents: z
           .boolean()
           .optional()
           .describe(
-            "Also list the start and end of every income, expense and asset event. By default `milestones` " +
-              "holds the plan's milestones and the events ProjectionLab marks as key, such as running out of money.",
+            "Also list start/end of every income, expense, and asset event (default returns plan milestones and key events).",
           ),
         groupByPhase: z
           .boolean()
           .optional()
           .describe(
-            "Group the yearly figures into lifecycle chapters bounded by the plan's key milestones, with " +
-              "per-phase totals and annual averages. Chapters cover the returned fromYear/toYear window " +
-              "(the whole plan when neither is set); labels show the actual years where the window is partial.",
+            "Group the returned year window into milestone-bounded lifecycle phases with totals and annual averages.",
           ),
         omitYears: z
           .boolean()
           .optional()
-          .describe(
-            "With groupByPhase=true, omit the raw yearly array and return only rollups, phases and milestones " +
-              "to save context.",
-          ),
+          .describe("With groupByPhase=true, omit the raw yearly array and return only rollups, phases, and milestones."),
       },
       annotations: {
         readOnlyHint: false,
@@ -438,20 +428,11 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
     {
       title: "Get Chance of Success",
       description:
-        "Reads the active plan's latest Chance of Success run from the user's ProjectionLab tab, without " +
-        "starting one: progress while it runs; when done, ProjectionLab's Chance of Success figure, the " +
-        "outcome counts, percentile bands of each chart metric (at the start, retirement, end of plan and " +
-        "every tenth year, or a year range; the bands begin with the first projected year and leave out the " +
-        "starting balance), the milestone table and the run's settings. `stale: true` means " +
-        "the run is out of date and `staleReason` says why. To wait for a fresh run, pass exactly one of: " +
-        "`afterRunRevision`, set to the `chanceOfSuccessRunRevision` a confirmed write returned (the run must " +
-        "be newer than it), or `runRevision`, set to the `runRevision` projectionlab_run_chance_of_success or " +
-        "its RUN_IN_PROGRESS error returned (the run must have at least that revision). The return sequences " +
-        "come from the Random Sequences setting on the Chance of Success screen, which applies to every plan in " +
-        "the account (stored in settings.montecarlo.randomSeed, not in the plan): Automatic and " +
-        "Custom Seed use a fixed seed, so an unchanged plan gives the same result each run; New Sequences " +
-        "Each Run draws a new seed every run. Changes nothing. " +
-        "Relay `summary` as written and attribute every figure to ProjectionLab.",
+        "Reads the active plan's latest Chance of Success run from the user's ProjectionLab tab without starting one: " +
+        "progress while running, or Chance of Success percentage, outcome counts, percentile bands (starting at the first projected year, excluding the starting balance), " +
+        "milestones, and run settings when done. `stale: true` with `staleReason` marks an out-of-date run; when polling for a fresh run, pass exactly one of `afterRunRevision` or `runRevision` so an older run comes back stale. " +
+        "On the Chance of Success screen, account-wide Random Sequences (`settings.montecarlo.randomSeed`) uses a fixed seed under Automatic or Custom Seed (repeatable results) and draws a new seed each run under New Sequences Each Run. " +
+        "Changes nothing. Relay `summary` as written and attribute every figure to ProjectionLab.",
       inputSchema: {
         planId: planIdArg,
         afterRunRevision: z
@@ -459,16 +440,14 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
           .int()
           .optional()
           .describe(
-            "The `chanceOfSuccessRunRevision` a confirmed write returned, unchanged: a run no newer than it " +
-              "comes back stale. Do not add 1 to it.",
+            "Pass a confirmed write's `chanceOfSuccessRunRevision` unchanged (do not add 1); runs no newer than it report stale=true.",
           ),
         runRevision: z
           .number()
           .int()
           .optional()
           .describe(
-            "The `runRevision` projectionlab_run_chance_of_success or its RUN_IN_PROGRESS error returned: a run " +
-              "older than it comes back stale. Not with afterRunRevision.",
+            "Pass `runRevision` from projectionlab_run_chance_of_success (or RUN_IN_PROGRESS); runs older than it report stale=true. Mutually exclusive with afterRunRevision.",
           ),
         metric: z.string().min(1).max(64).optional().describe("One chart metric (for example netWorth, wr) instead of all."),
         percentiles: z

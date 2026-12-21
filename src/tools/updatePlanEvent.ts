@@ -175,49 +175,36 @@ export function registerUpdatePlanEventTool(
     {
       title: "Update Plan Event",
       description:
-        "Patches ONE event (income source, expense, account, asset, milestone, or priority) " +
-        "within ONE plan. Use pathChanges for nested fields so nested siblings are preserved; " +
-        "get valid paths from projectionlab_get_plan_section with eventIdentifier and listPaths=true. " +
-        "See projectionlab://data-model for field units and allowed values. " +
-        "The legacy patch input shallowly merges top-level fields and replaces any nested object " +
-        "supplied there; existing fields keep their JSON type and new fields must be plain, " +
-        "non-secret names. Supply exactly one of patch or pathChanges. All sibling events are preserved. " +
-        "On ProjectionLab 5, fields an account, asset or priority event takes from the item it " +
-        "links to (such as an account event's name, balance and EWAge) are refused; change " +
-        "them with projectionlab_update_account. " +
-        "This is the PREFERRED write tool for single-event changes: much smaller and " +
-        "safer than regenerating a whole section. " +
-        "When confirm is false (default), returns a dry-run field-level diff. " +
-        "When confirm is true, auto-snapshots all plans, applies the patch, and verifies.",
+        "Patches ONE event in ONE plan (preferred over projectionlab_update_plan_section for single-event edits; preserves sibling events). " +
+        "Supply exactly one of `pathChanges` (preferred; discover paths with projectionlab_get_plan_section listPaths=true) or legacy top-level `patch`. " +
+        "See projectionlab://data-model for units and allowed values. " +
+        "Fields a linked account, asset, or priority event syncs from Current Finances (such as name, balance, EWAge) are refused; change them with projectionlab_update_account. " +
+        "confirm=false (default) returns a dry-run diff; confirm=true auto-snapshots all plans, applies the patch, and verifies.",
       inputSchema: {
         planIdentifier: z
           .string()
           .trim()
           .min(1)
-          .describe(
-            "Plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID",
-          ),
+          .describe("Plan name (case-insensitive exact or unique partial match) or exact plan ID"),
         section: z
           .enum(EVENT_SECTIONS)
-          .describe("Which event-based section of the plan the event lives in"),
+          .describe("Event section of the plan"),
         eventIdentifier: z
           .string()
           .trim()
           .min(1)
-          .describe(
-            "Event name (case-insensitive; exact name preferred, a partial match must identify exactly one event) or exact event ID",
-          ),
+          .describe("Event name (case-insensitive exact or unique partial match; exact preferred) or exact event ID"),
         patch: z
           .record(z.string(), z.unknown())
           .optional()
           .describe(
-            "Top-level fields to change, e.g. { amount: 5000 }. Existing fields keep their JSON type and are validated like pathChanges; a nested object supplied here replaces that complete nested object. New fields must be plain, non-secret names. Use pathChanges for nested fields.",
+            "Shallow top-level field map, e.g. { amount: 5000 } (replaces any nested object whole; plain non-secret field names, preserving JSON types).",
           ),
         pathChanges: z
           .record(z.string(), z.unknown())
           .optional()
           .describe(
-            'Preferred for nested fields. Dot-path to value map, e.g. { "taxHandling.withholding": "auto" }. Paths must exist and retain their current JSON types; an array index is a segment, criteria.0.value or criteria[0].value. Exceptions: the fields a type may add when absent: benchmarkAmount, advanceCreditPercent and householdSize on a health-care expense (see projectionlab://data-model).',
+            'Dot-path map preserving nested siblings, e.g. { "taxHandling.withholding": "auto" } or criteria.0.value. Paths must exist and keep JSON types, except benchmarkAmount, advanceCreditPercent, and householdSize on health-care expenses.',
           ),
         confirm: z
           .boolean()

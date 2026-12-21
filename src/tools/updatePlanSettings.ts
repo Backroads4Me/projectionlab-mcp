@@ -35,34 +35,25 @@ export function registerUpdatePlanSettingsTool(
     {
       title: "Update Plan Settings",
       description:
-        "Safely patches discrete existing settings in ONE configuration section of ONE plan. " +
-        "Paths come from projectionlab_get_plan_settings and may address nested fields, such as " +
-        '"estate.enabled". Sibling values are preserved server-side. Unknown paths and JSON type ' +
-        "changes are rejected, and values outside an observed field's allowed values are refused; " +
-        "see projectionlab://data-model for units and allowed values. In variables it may also create " +
-        "optional settings ProjectionLab omits until toggled: rothConversionStrategy and " +
-        "gainHarvestingStrategy maxAnnualAmount/maxAnnualGain, capGainsBracketRate, sourceAccountIds; " +
-        "taxStrategy bracketRate/incomeThreshold/incomeThresholdType/enabled; usDependentCareCredit; " +
-        "and the start/end time-range pairs for rothConversionStrategy, taxStrategy, " +
-        "gainHarvestingStrategy, drawdownBlendingStrategy and flexSpending. Pairs need both start " +
-        "and end together; pass null to clear caps and to remove a time-range pair (both null). " +
-        "When confirm is false (default), returns a dry-run diff. When " +
-        "confirm is true, auto-snapshots all plans, restores the patched plan, and verifies each value.",
+        "Patches discrete settings in ONE configuration section of ONE plan while preserving siblings (get paths from projectionlab_get_plan_settings; see projectionlab://data-model for units and allowed values). " +
+        "Unknown paths, JSON type changes, and disallowed values are refused. " +
+        "In `variables`, may also create optional settings ProjectionLab omits until toggled: rothConversionStrategy.maxAnnualAmount, gainHarvestingStrategy.maxAnnualGain, gainHarvestingStrategy.capGainsBracketRate, and their sourceAccountIds (all clearable with null); " +
+        "start/end pairs for rothConversionStrategy, taxStrategy, gainHarvestingStrategy, drawdownBlendingStrategy, and flexSpending (supply both together, or both null to clear); " +
+        "plus taxStrategy bracketRate, incomeThreshold, incomeThresholdType, enabled, and usDependentCareCredit (not null-clearable). " +
+        "confirm=false (default) returns a dry-run diff; confirm=true auto-snapshots all plans, applies, and verifies.",
       inputSchema: {
         planIdentifier: z
           .string()
           .trim()
           .min(1)
-          .describe(
-            "Plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID",
-          ),
+          .describe("Plan name (case-insensitive exact or unique partial match) or exact plan ID"),
         section: z
           .enum(PLAN_SETTING_SECTIONS)
-          .describe("The configuration section containing the settings"),
+          .describe("Configuration section to patch"),
         changes: z
           .record(z.string(), z.unknown())
           .describe(
-            'Dot-path to value map, e.g. { "inflation": 3, "estate.enabled": true }. Every path must already exist or be one of the creatable optional variables paths, and retain its current JSON type. Pass null to clear an optional cap or to remove a time-range pair (both start and end). Rates use the scale of the current value: most are percentage points (inflation 3 means 3%), some are fractions (taxStrategy.bracketRate 0.22 means 22%, so not 22).',
+            'Dot-path to value map preserving JSON types, e.g. { "inflation": 3, "estate.enabled": true }. Match the existing rate scale: most are percentage points (inflation 3 = 3%), while some are fractions (taxStrategy.bracketRate 0.22 = 22%, not 22).',
           ),
         confirm: z
           .boolean()

@@ -9,7 +9,7 @@ import { savePrintCopy } from "../reportCopy.js";
 import { renderSettingsReport } from "../settingsReport.js";
 
 const PLAN_IDENTIFIER =
-  "Plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID";
+  "Plan name (case-insensitive exact or unique partial match) or exact plan ID";
 
 export function registerSettingsReportTool(server: McpServer, bridge: Bridge) {
   server.registerTool(
@@ -17,24 +17,11 @@ export function registerSettingsReportTool(server: McpServer, bridge: Bridge) {
     {
       title: "Get Plan Settings Report",
       description:
-        "Returns a human-readable markdown report of every stored plan setting (assumptions, " +
-        "taxes and estate in variables; Chance of Success in montecarlo; the withdrawal " +
-        "strategy), grouped by topic: main settings first (growth and inflation, spending " +
-        "and withdrawals, the withdrawal strategy, tax strategy, taxes, bonds), then more " +
-        "and advanced ones. Rows use the ProjectionLab 5 on-screen label where one is " +
-        "recorded and a descriptive name in italics otherwise, with values shown as the app " +
-        "shows them (percentages, dollars, On/Off, milestone and account names). Settings " +
-        "the plan's current choices leave unused are listed near the end with the choice " +
-        "that would use them, and stored paths with no name close the report. " +
-        "Give comparePlanIdentifier to put a second plan in its own column with a Differs " +
-        "marker and a count of differing settings. Use this when the user asks to see, " +
-        "review or compare plan settings; use projectionlab_get_plan_settings for the " +
-        "paths and types a write needs, and projectionlab_diff for events and accounts. " +
-        "It also saves a print-ready HTML copy, owner-only, under ~/.projectionlab-mcp/reports/ " +
-        "and gives its path and a file:// link: opened in a browser, its Print or save as " +
-        "PDF button prints it. Give the user the link and that step. " +
-        "Present the report to the user as returned; it holds private figures, so never " +
-        "send it anywhere outside the conversation.",
+        "Returns a human-readable markdown report of stored plan settings (`variables`, `montecarlo`, `withdrawalStrategy`), " +
+        "or two plans side by side when `comparePlanIdentifier` is set. " +
+        "Use this to show, review, or compare plan settings for the user (use projectionlab_get_plan_settings for writable paths/types, and projectionlab_diff for events and accounts). " +
+        "Also saves an owner-only print-ready HTML copy under ~/.projectionlab-mcp/reports/ and returns its path and file:// link (open in a browser to Print or save as PDF); give the user the link and that step. " +
+        "Present the report to the user as returned; it holds private figures, so never send it anywhere outside the conversation.",
       inputSchema: {
         planIdentifier: z.string().trim().min(1).describe(PLAN_IDENTIFIER),
         comparePlanIdentifier: z
@@ -46,13 +33,11 @@ export function registerSettingsReportTool(server: McpServer, bridge: Bridge) {
         section: z
           .enum(PLAN_SETTING_SECTIONS)
           .optional()
-          .describe("Report only one settings section. Omit to report all of them."),
+          .describe("Report one settings section only (default: all)."),
         differencesOnly: z
           .boolean()
           .optional()
-          .describe(
-            "With comparePlanIdentifier, list only the settings whose values differ. Ignored for a one-plan report.",
-          ),
+          .describe("With comparePlanIdentifier, list only differing settings."),
       },
       annotations: {
         readOnlyHint: false,

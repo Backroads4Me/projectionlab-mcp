@@ -72,7 +72,7 @@ function timingSchema(keywords: readonly [string, ...string[]], which: string) {
     ])
     .optional()
     .describe(
-      `When the event ${which}: { year: 2030 }, { milestone: "<milestone name or id>" }, or { keyword: ${keywords
+      `When it ${which}: { year: 2030 }, { milestone: "<name or id>" }, or { keyword: ${keywords
         .map((k) => `"${k}"`)
         .join(" | ")} }. Omit to keep the type's default.`,
     );
@@ -116,14 +116,7 @@ const milestoneCriterionSchema = z.union([
 const milestoneCriteriaSchema = z
   .array(milestoneCriterionSchema)
   .min(1)
-  .max(5)
-  .describe(
-    "Required for section milestones. One or more criteria (at most five): year as { type: 'year', value: '2035-01-01' }; " +
-      "date as { type: 'date', value: '2035-06-01' }; age as { type: 'age', years: 65, precision?: 'yearly' }, the primary person's age " +
-      "(a personId other than 'me' is refused: no recorded export shows how ProjectionLab stores another person's age criterion); " +
-      "a milestone reference as { type: 'milestone', value: '<milestone name or id>', modifier?: number|'include'|'exclude' }; " +
-      "or a balance target as { type: 'netWorth'|'totalDebt', value: 1000000 }.",
-  );
+  .max(5);
 
 /**
  * A start or end in the shape ProjectionLab stores: a year as
@@ -328,34 +321,25 @@ export function registerAddPlanEventTool(
     {
       title: "Add Plan Event",
       description:
-        "Adds ONE new income, expense, or custom milestone item to ONE plan, built from ProjectionLab's own " +
-        "defaults for the chosen type, the way the app's Add button builds one. " +
-        "Set name, amount, start and end directly; other fields of the type (such as " +
-        "frequency or spendingType) through pathChanges, which can change only fields the " +
-        "type already has, plus benchmarkAmount, advanceCreditPercent and householdSize on a " +
-        "health-care expense; an ACA Marketplace one (healthcareType \"aca\") needs benchmarkAmount. Accounts, assets and priorities link to Current Finances items " +
-        "and are not added here; add those in ProjectionLab. A milestone uses section \"milestones\", " +
-        "type \"milestone\" (or \"custom\"), name, and milestoneCriteria (no amount, start or end); " +
-        "the new milestone is always removable so it can be removed while nothing references it. " +
-        "When confirm is false (default), returns a dry run with the event that would be " +
-        "added. When confirm is true, auto-snapshots all plans, adds the event, and verifies.",
+        "Adds ONE income, expense, or custom milestone item to ONE plan from ProjectionLab's type defaults. " +
+        "Accounts, assets, and priorities link to Current Finances and must be added in ProjectionLab, not here. " +
+        "For milestones, pass section \"milestones\", type \"milestone\" (or \"custom\"), name, and milestoneCriteria (no amount, start, or end; created removable). " +
+        "confirm=false (default) returns a dry run; confirm=true auto-snapshots all plans, adds the item, and verifies.",
       inputSchema: {
         planIdentifier: z
           .string()
           .trim()
           .min(1)
-          .describe(
-            "Plan name (case-insensitive; a partial match must identify exactly one plan) or exact plan ID",
-          ),
+          .describe("Plan name (case-insensitive exact or unique partial match) or exact plan ID"),
         section: z
           .enum(EVENT_TOOL_SECTIONS)
-          .describe("Which section the new item goes in: income, expenses, or milestones"),
+          .describe("Target section: income, expenses, or milestones"),
         type: z
           .string()
           .trim()
           .min(1)
           .describe(
-            `The ProjectionLab type of the new item. expenses: ${addableEventTypes("expenses").join(", ")}. income: ${addableEventTypes("income").join(", ")}. milestones: "milestone" or "custom".`,
+            `ProjectionLab item type. expenses: ${addableEventTypes("expenses").join(", ")}. income: ${addableEventTypes("income").join(", ")}. milestones: "milestone" or "custom".`,
           ),
         name: z
           .string()
@@ -363,33 +347,30 @@ export function registerAddPlanEventTool(
           .min(1)
           .max(200)
           .optional()
-          .describe("The item's name. Omit to use the type's title, as the app does."),
+          .describe("Item name (defaults to the type's title)."),
         amount: z
           .number()
           .finite()
           .min(0)
           .optional()
-          .describe(
-            "The amount per period, in the type's amountType (today's dollars by default)",
-          ),
+          .describe("Amount per period in the type's amountType (today's dollars by default)."),
         start: timingSchema(START_KEYWORDS, "starts"),
         end: timingSchema(END_KEYWORDS, "ends"),
         milestoneCriteria: milestoneCriteriaSchema.optional().describe(
-          "Required when section is milestones and refused otherwise. The criteria objects the milestone is reached by; " +
-            "milestone references are resolved by name or id against the plan.",
+          "Required for milestones (refused otherwise), 1-5 criteria: { type: 'year', value: 'YYYY-01-01' }, " +
+            "{ type: 'date', value: 'YYYY-MM-DD' }, { type: 'age', years: 65, precision?: 'yearly' } (primary person 'me' only), " +
+            "{ type: 'milestone', value: '<name or id>', modifier?: number|'include'|'exclude' }, or { type: 'netWorth'|'totalDebt', value: number }.",
         ),
         pathChanges: z
           .record(z.string(), z.unknown())
           .optional()
           .describe(
-            'Other fields of the new item as a dot-path to value map, e.g. { "frequency": "monthly" }. Paths must exist on the type and keep their JSON types; see projectionlab://data-model for allowed values.',
+            'Dot-path overrides for existing fields on the type, keeping their JSON types (plus benchmarkAmount, advanceCreditPercent, householdSize on health-care expenses; healthcareType "aca" requires benchmarkAmount). See projectionlab://data-model.',
           ),
         confirm: z
           .boolean()
           .default(false)
-          .describe(
-            "Set to true to execute. Default false returns a dry run.",
-          ),
+          .describe("Set to true to execute. Default false returns a dry run."),
       },
       annotations: {
         readOnlyHint: false,

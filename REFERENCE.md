@@ -9,7 +9,7 @@ ProjectionLab has no REST API, so the server reaches its browser-side `window.pr
 
 ## Adding the server to your MCP host
 
-The server is a standard stdio MCP server started with `npx -y projectionlab-mcp`. Put the key in `~/.projectionlab-mcp/.env` (see [Configuration](#configuration)) so no host config holds a secret.
+The server is a standard stdio MCP server started with `npx -y projectionlab-mcp`. Put the key in `~/.projectionlab-mcp/.env` (see [Configuration](#configuration)) so no host config holds a secret. The server registers 35 tools, so enable deferred, lazy, or on-demand tool loading on hosts that offer that setting.
 
 **Claude Code:**
 ```bash

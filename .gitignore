@@ -28,3 +28,5 @@ yarn-error.log*
 dev-docs/
 .flowly/
 .claude/
+.agents/
+.pi/

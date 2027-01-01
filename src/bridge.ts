@@ -1,3 +1,4 @@
+import type { OutsideChanges } from "./outsideChanges.js";
 import type { ApiContract } from "./layout.js";
 import type { AppMethod, ReadStoresResult, SelectPlanResult, StoreSelection } from "./types/wire.js";
 import type { ExportedData } from "./types/projectionlab.js";
@@ -32,10 +33,15 @@ export type EditAccess = "enabled" | "disabled" | "unsupported";
  * read the app's stores. Passed back to projectionlab_get_projection and
  * projectionlab_get_chance_of_success so they wait for a result that
  * reflects the write.
+ *
+ * `outsideChanges` lists what the user or another program changed in the
+ * plans since this server last wrote them, or first read them, as found just
+ * before the write. The write keeps those changes.
  */
 export interface WriteContext {
   projection?: { planId: string; revision: number };
   chanceOfSuccessRunRevision?: number;
+  outsideChanges?: OutsideChanges;
 }
 
 /** Compare and What If in the page, with the revisions a write would report. */
@@ -114,5 +120,6 @@ export function writeContextFields(context: WriteContext | void): WriteContext {
     ...(context.chanceOfSuccessRunRevision !== undefined
       ? { chanceOfSuccessRunRevision: context.chanceOfSuccessRunRevision }
       : {}),
+    ...(context.outsideChanges ? { outsideChanges: context.outsideChanges } : {}),
   };
 }

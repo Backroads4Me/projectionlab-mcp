@@ -221,3 +221,39 @@ test("an export queued behind a write does not reuse pre-write cache data", asyn
     await exec.close();
   }
 });
+
+test("a write reports what someone else changed in the plans since this server's last write", async () => {
+  let current = taggedExport("first");
+  const exec = await connect(async (frame) => {
+    if (frame.method === "exportData") return { ok: true, result: structuredClone(current) };
+    if (frame.method === "restorePlans") {
+      current.documents.plans = structuredClone(frame.params[0]);
+      return { ok: true, result: true };
+    }
+    return defaultReply(frame);
+  });
+  const write = async (edit) => {
+    const { plans } = structuredClone(await bridge.exportData({ fresh: true })).documents;
+    const next = structuredClone(plans);
+    edit(next[0]);
+    return bridge.restorePlansIfUnchanged(plans, next);
+  };
+  try {
+    bridge.invalidateCache();
+    await write((plan) => { plan.endAge = 91; });
+    await bridge.exportData();
+    const own = await write((plan) => { plan.endAge = 92; });
+    assert.equal(own.outsideChanges, undefined, "this server's own writes are not reported");
+
+    await bridge.exportData();
+    current.documents.plans[0].endAge = 80;
+    const after = await write((plan) => { plan.retirementNote = "x"; });
+    assert.deepEqual(after.outsideChanges.changes.map((change) => change.fields), [{ endAge: "92 → 80" }]);
+
+    await bridge.exportData();
+    const later = await write((plan) => { plan.endAge = 81; });
+    assert.equal(later.outsideChanges, undefined, "a change is reported once");
+  } finally {
+    await exec.close();
+  }
+});

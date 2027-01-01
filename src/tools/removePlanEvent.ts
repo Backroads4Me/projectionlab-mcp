@@ -19,6 +19,7 @@ import { exportSections } from "../layout.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { planEventRemoveSummary } from "../changeSummary.js";
 import { EVENT_TOOL_SECTIONS } from "../planEventTemplates.js";
+import { effectsField, includeEffectsArg, readEffectsBaseline } from "../writeEffects.js";
 
 /** ProjectionLab's built-in milestones, which it always keeps in a plan. */
 const BUILT_IN_MILESTONE_IDS = new Set(["retirement", "spouseRetirement", "lifeExpectancy", "spouseLifeExpectancy"]);
@@ -130,6 +131,7 @@ export function registerRemovePlanEventTool(
           .describe(
             "Event name (case-insensitive; exact name preferred, a partial match must identify exactly one event) or exact event ID",
           ),
+        includeEffects: includeEffectsArg,
         confirm: z
           .boolean()
           .default(false)
@@ -144,7 +146,7 @@ export function registerRemovePlanEventTool(
         openWorldHint: true,
       },
     },
-    async ({ planIdentifier, section, eventIdentifier, confirm }) => {
+    async ({ planIdentifier, section, eventIdentifier, confirm, includeEffects }) => {
       try {
         await requireEditsEnabled(bridge);
         await assertWritesSupported(bridge, ["restorePlans"]);
@@ -217,6 +219,7 @@ export function registerRemovePlanEventTool(
           };
         }
 
+        const effectsBaseline = includeEffects ? await readEffectsBaseline(bridge, String(plan.id)) : undefined;
         const snapshot = await snapshots.create("removePlanEvent", ["plans"], {
           plans,
         });
@@ -262,6 +265,7 @@ export function registerRemovePlanEventTool(
                 verified,
                 snapshotId: snapshot.id,
                 ...writeContextFields(written),
+                ...(await effectsField(bridge, effectsBaseline, written)),
                 message: verified
                   ? "Event removed and verified. Snapshot saved automatically; roll back with projectionlab_rollback to restore it."
                   : "Removal sent but could not be verified. Check with projectionlab_get_plan_section; roll back with projectionlab_rollback if needed.",

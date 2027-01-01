@@ -141,7 +141,9 @@ These storage rules explain mistakes that show up in otherwise reasonable plans.
 Evaluate a plan change primarily with ProjectionLab's projected ending net worth
 and Chance of Success from a completed simulation. Current Finances net worth is
 an input balance sheet, not an outcome. Mutation before/after values verify that
-the requested input changed; they do not measure its financial impact. Read
+the requested input changed; they do not measure its financial impact. Pass
+\`includeEffects: true\` with a confirmed write to get ProjectionLab's ending net
+worth and the yearly figures that moved, before and after. Read
 both outcomes from ProjectionLab after a change: projectionlab_get_projection
 (passing the write's \`projection\` as \`afterProjection\`) for ending net
 worth, and projectionlab_get_chance_of_success for a run the user has started

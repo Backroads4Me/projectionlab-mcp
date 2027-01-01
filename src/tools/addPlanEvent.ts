@@ -46,6 +46,7 @@ import {
   type AddableEventSection,
   type EventToolSection,
 } from "../planEventTemplates.js";
+import { effectsField, includeEffectsArg, readEffectsBaseline } from "../writeEffects.js";
 
 const EVENT_FIELD_CONTEXT = {
   label: "event field",
@@ -367,6 +368,7 @@ export function registerAddPlanEventTool(
           .describe(
             'Dot-path overrides for existing fields on the type, keeping their JSON types (plus benchmarkAmount, advanceCreditPercent, householdSize on health-care expenses; healthcareType "aca" requires benchmarkAmount, and relocation on milestones for a change of tax state). See projectionlab://data-model.',
           ),
+        includeEffects: includeEffectsArg,
         confirm: z
           .boolean()
           .default(false)
@@ -390,6 +392,7 @@ export function registerAddPlanEventTool(
       milestoneCriteria,
       pathChanges,
       confirm,
+      includeEffects,
     }) => {
       try {
         await requireEditsEnabled(bridge);
@@ -552,6 +555,7 @@ export function registerAddPlanEventTool(
           };
         }
 
+        const effectsBaseline = includeEffects ? await readEffectsBaseline(bridge, String(plan.id)) : undefined;
         const snapshot = await snapshots.create("addPlanEvent", ["plans"], {
           plans,
         });
@@ -604,6 +608,7 @@ export function registerAddPlanEventTool(
                 verified,
                 snapshotId: snapshot.id,
                 ...writeContextFields(written),
+                ...(await effectsField(bridge, effectsBaseline, written)),
                 ...(verified
                   ? {}
                   : {

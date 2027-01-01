@@ -31,6 +31,7 @@ import {
 import { exportSections } from "../layout.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { accountChangeSummary } from "../changeSummary.js";
+import { effectsField, includeEffectsArg, readEffectsBaseline } from "../writeEffects.js";
 
 const ACCOUNT_FIELD_CONTEXT = {
   label: "Current Finances account field",
@@ -199,6 +200,7 @@ export function registerUpdateAccountTool(
           .describe(
             "With data only, allow safe new top-level properties. Default false.",
           ),
+        includeEffects: includeEffectsArg,
         confirm: z
           .boolean()
           .default(false)
@@ -213,7 +215,7 @@ export function registerUpdateAccountTool(
         openWorldHint: true,
       },
     },
-    async ({ accountId, data, pathChanges, force, confirm }) => {
+    async ({ accountId, data, pathChanges, force, confirm, includeEffects }) => {
       try {
         await requireEditsEnabled(bridge);
         if ((data === undefined) === (pathChanges === undefined)) {
@@ -314,6 +316,7 @@ export function registerUpdateAccountTool(
           };
         }
 
+        const effectsBaseline = includeEffects ? await readEffectsBaseline(bridge) : undefined;
         const snapshot = await snapshots.create("updateAccount", ["currentFinances"], {
           currentFinances: finances,
         });
@@ -355,6 +358,7 @@ export function registerUpdateAccountTool(
               text: toJson({
                 success: true,
                 ...writeContextFields(written),
+                ...(await effectsField(bridge, effectsBaseline, written)),
                 accountId,
                 accountName: entry.account.name,
                 ...entry.location,

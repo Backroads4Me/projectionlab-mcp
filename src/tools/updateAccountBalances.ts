@@ -17,6 +17,7 @@ import { redactSecrets } from "../redact.js";
 import { exportSections } from "../layout.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { accountBalancesBatchSummary } from "../changeSummary.js";
+import { effectsField, includeEffectsArg, readEffectsBaseline } from "../writeEffects.js";
 
 const ACCOUNT_FIELD_CONTEXT = {
   label: "Current Finances account field",
@@ -242,6 +243,7 @@ export function registerUpdateAccountBalancesTool(
           )
           .min(1)
           .max(100),
+        includeEffects: includeEffectsArg,
         confirm: z
           .boolean()
           .default(false)
@@ -254,7 +256,7 @@ export function registerUpdateAccountBalancesTool(
         openWorldHint: true,
       },
     },
-    async ({ updates, confirm }) => {
+    async ({ updates, confirm, includeEffects }) => {
       try {
         await requireEditsEnabled(bridge);
         await assertWritesSupported(bridge, ["updateAccount"]);
@@ -327,6 +329,7 @@ export function registerUpdateAccountBalancesTool(
           };
         }
 
+        const effectsBaseline = includeEffects ? await readEffectsBaseline(bridge) : undefined;
         const snapshot = await snapshots.create("updateAccountBalances", ["currentFinances"], {
           currentFinances,
         });
@@ -395,6 +398,7 @@ export function registerUpdateAccountBalancesTool(
               text: toJson({
                 success: true,
                 ...writeContextFields(written),
+                ...(await effectsField(bridge, effectsBaseline, written)),
                 ...base,
                 verified,
                 ...(verified === false

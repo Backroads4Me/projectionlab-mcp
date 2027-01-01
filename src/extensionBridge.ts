@@ -18,6 +18,7 @@ import {
   type ApiContract,
 } from "./layout.js";
 import { log } from "./logger.js";
+import { outsideChanges } from "./outsideChanges.js";
 import { planChanges, planConflictError } from "./planVersion.js";
 import { redactSecrets } from "./redact.js";
 import type { ExportedData } from "./types/projectionlab.js";
@@ -191,6 +192,15 @@ function restrictMode(path: string, mode: number): void {
   }
 }
 
+/** The plans of an export, or null for one whose layout is not ProjectionLab's. */
+function plansOf(data: ExportedData): unknown[] | null {
+  try {
+    return exportSections(data).plans;
+  } catch {
+    return null;
+  }
+}
+
 export class ExtensionBridge implements Bridge {
   private wss: WebSocketServer | null = null;
   private conn: WebSocket | null = null;
@@ -232,6 +242,9 @@ export class ExtensionBridge implements Bridge {
   // invalidates it.
   private opChain: Promise<unknown> = Promise.resolve();
   private exportCache: { data: ExportedData; at: number } | null = null;
+  /** The plans as first read after this server's last write, or as first
+   * read at all. What differs from them was changed by someone else. */
+  private knownPlans: unknown[] | null = null;
 
   constructor() {
     this.token = config.wsToken ?? this.loadOrCreateToken();
@@ -487,6 +500,7 @@ export class ExtensionBridge implements Bridge {
       // old executor never sent must not drop the new one at the next
       // heartbeat tick. The new socket and the heartbeat stay as they are.
       this.exportCache = null;
+      this.knownPlans = null;
       this.awaitingPong = false;
       this.abandonRequests("executor was replaced");
     }
@@ -1232,6 +1246,7 @@ export class ExtensionBridge implements Bridge {
       ])) as ExportedData;
       log.info("extension", `exportData completed in ${Date.now() - start}ms`);
       this.exportCache = { data, at: Date.now() };
+      this.knownPlans ??= plansOf(data);
       return data;
     });
   }
@@ -1251,6 +1266,7 @@ export class ExtensionBridge implements Bridge {
         if (force) opts.force = "true";
         const guard = await this.assertWriteSupported("updateAccount");
         const context = await this.writeContext();
+        this.knownPlans = null;
         await this.request("updateAccount", [accountId, data, opts], REQUEST_TIMEOUT_MS, guard);
         return context;
       } finally {
@@ -1266,6 +1282,7 @@ export class ExtensionBridge implements Bridge {
         const guard = await this.assertWriteSupported(method);
         const context = await this.writeContext();
         log.info("extension", `Calling ${method}`);
+        this.knownPlans = null;
         await this.request(method, [payload, { key }], REQUEST_TIMEOUT_MS, guard);
         return context;
       } finally {
@@ -1291,12 +1308,15 @@ export class ExtensionBridge implements Bridge {
         const key = this.requireApiKey();
         const guard = await this.assertWriteSupported("restorePlans");
         const data = await this.request("exportData", [{ key }]);
-        const changes = planChanges(read, exportSections(data).plans);
+        const current = exportSections(data).plans;
+        const changes = planChanges(read, current);
         if (changes.length > 0) throw planConflictError(changes);
         const context = await this.writeContext();
+        const outside = this.knownPlans ? outsideChanges(this.knownPlans, current) : undefined;
         log.info("extension", "Calling restorePlans");
+        this.knownPlans = null;
         await this.request("restorePlans", [plans, { key }], REQUEST_TIMEOUT_MS, guard);
-        return context;
+        return outside ? { ...context, outsideChanges: outside } : context;
       } finally {
         this.invalidateCache();
       }

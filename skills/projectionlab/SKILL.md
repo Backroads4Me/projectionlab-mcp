@@ -429,6 +429,19 @@ Using them:
   `stale: true` with `staleReason` (`older-than-write`, `older-than-run`,
   `rerun-required` or `page-dirty`); offer a new run, and say so when the
   summary says the run may have failed.
+- To see what a confirmed write did in one call, add `includeEffects: true`
+  to an update, add or remove of a plan event, to
+  `projectionlab_update_plan_settings`, or to a Current Finances account
+  write. `effects` gives ProjectionLab's final net worth before and after, and
+  the years in which income, taxes, shortfall, Roth conversions, ACA
+  subsidies or ACA MAGI moved. It covers only the plan open in ProjectionLab;
+  `available: false` comes with a `reason`, and the write is saved all the
+  same. Use it for any change that can move income in a year with an ACA
+  subsidy, including a cost basis or an account balance.
+- `outsideChanges` on a confirmed plan write lists what the user or another
+  program changed in the plans since this server last wrote or first read
+  them. The write keeps those changes. Mention them, and do not credit your
+  write with a difference they can explain.
 - `gated: true` means the account does not have all of ProjectionLab's
   features; no figures are returned, and the user reads what their account
   shows in the app.

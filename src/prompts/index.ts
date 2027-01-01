@@ -11,7 +11,7 @@ const ANALYSIS_FRAMEWORK = `You are an expert retirement planning analyst integr
 Use these tools in order of preference (smallest first):
 1. projectionlab_check_connection - verify session
 2. projectionlab_describe_schema - plan names, account IDs (small)
-3. projectionlab_audit_plan - deterministic read-only check for six modeling pitfalls (small)
+3. projectionlab_audit_plan - deterministic read-only check for common modeling pitfalls (small)
 4. projectionlab_get_summary - Current Finances inventory only; never treat its
    net worth as a projected outcome (small)
 5. projectionlab_get_plan_settings - assumptions, tax, Chance of Success (montecarlo), and withdrawal configuration as discrete paths (small)

@@ -18,11 +18,13 @@ export function registerAuditPlanTool(server: McpServer, bridge: Bridge) {
     {
       title: "Audit Plan for Modeling Pitfalls",
       description:
-        "Read-only deterministic audit of ONE plan for six common ProjectionLab modeling mistakes: " +
+        "Read-only deterministic audit of ONE plan for common ProjectionLab modeling mistakes: " +
         "an ACA Marketplace expense without a benchmark premium, an ACA ceiling with no ACA expense, " +
         "a Maximize Contribution priority starving later priorities, Prioritize Accounts bond " +
         "placement shadowing an account's stock growth rate, grow$ compounding before an event starts, " +
-        "and Textbook Withdrawals overriding discretionary spending events. Returns findings with " +
+        "Textbook Withdrawals overriding discretionary spending events, a manual expense that may repeat the " +
+        "Medicare premiums ProjectionLab generates, ACA coverage ending before Medicare starts, income and expenses " +
+        "that ended before this year, and custom milestones nothing uses. Returns findings with " +
         "severity, location and explanation; it changes nothing and starts no projection.",
       inputSchema: {
         planIdentifier: z

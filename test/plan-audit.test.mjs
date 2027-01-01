@@ -1,4 +1,4 @@
-// The deterministic plan audit: six checks, each with a positive trigger,
+// The deterministic plan audit: every check, each with a positive trigger,
 // a clean case, and no findings for hidden events.
 
 import assert from "node:assert/strict";
@@ -285,4 +285,75 @@ test("the audit tool is read-only, returns the required shape, and names an unkn
     (await handlers.get("projectionlab_audit_plan")({ planIdentifier: "Nope" })).content[0].text,
   );
   assert.equal(missing.error, "INVALID_INPUT");
+});
+
+const NOW = new Date("2030-06-15T00:00:00Z");
+const ms = (id, value, extra = {}) => ({ id, name: id, criteria: [{ type: "date", value }], removable: true, ...extra });
+const at = (value, modifier = "exclude") => ({ type: "milestone", value, modifier });
+const medicare = (owner, value) => ({
+  id: `medicare-${owner}`, name: "Medicare", type: "medicare", generated: true, owner,
+  start: { type: "date", value }, end: { type: "keyword", value: "endOfPlan", modifier: "include" },
+});
+const aca = (id, owner, end, extra = {}) => ({
+  id, name: id, type: "health-care", healthcareType: "aca", benchmarkAmount: 500, owner, end, ...extra,
+});
+const auditExpenses = (events, milestones = []) => auditPlan(plan({ expenses: { events }, milestones }), NOW);
+
+test("a manual Medicare expense beside the generated one may repeat its premiums", () => {
+  const manual = (name, extra = {}) => ({ id: "m", name, type: "health-care", healthcareType: "standard", ...extra });
+  const code = "medicare-may-be-counted-twice";
+  const generated = medicare("me", "2040-01-01");
+  const found = auditExpenses([generated, manual("Medicare extras")]).findings.find((f) => f.code === code);
+  assert.equal(found.severity, "info");
+  assert.equal(found.eventId, "m");
+  assert.ok(has(auditExpenses([generated, manual("Part B premium")]), code));
+  assert.ok(!has(auditExpenses([generated, manual("Dental")]), code));
+  assert.ok(!has(auditExpenses([generated, manual("Spare part before trip")]), code));
+  assert.ok(!has(auditExpenses([manual("Medicare extras")]), code));
+  assert.ok(!has(auditExpenses([generated, manual("Medicare extras", { hidden: true })]), code));
+});
+
+test("ACA coverage that ends before the same person's Medicare is a gap", () => {
+  const code = "coverage-gap-before-medicare";
+  const milestones = [ms("early", "2038-01-01"), ms("birthday", "2040-09-01"), ms("follows", "x", { criteria: [at("early", "include")] })];
+  const check = (events) => auditExpenses([medicare("me", "2040-09-01"), ...events], milestones);
+  const gap = check([aca("joint plan", "joint", at("early"))]).findings.find((f) => f.code === code);
+  assert.equal(gap.severity, "medium");
+  assert.match(gap.detail, /2038-01-01.*2040-09-01/);
+  assert.ok(has(check([aca("a", "me", at("follows"))]), code), "a milestone set by another milestone");
+  assert.ok(!has(check([aca("a", "me", at("birthday"))]), code));
+  assert.ok(!has(check([aca("a", "joint", at("early")), aca("b", "me", at("birthday"))]), code), "a later expense covers it");
+  assert.ok(!has(check([aca("a", "spouse", at("early"))]), code), "another person's coverage");
+  assert.ok(!has(check([aca("a", "me", { type: "milestone", value: "early", modifier: 2 })]), code), "an offset is not guessed");
+  assert.ok(!has(check([aca("a", "me", { type: "keyword", value: "endOfPlan" })]), code));
+});
+
+test("income and expenses that ended before this year are listed", () => {
+  const code = "event-in-the-past";
+  const check = (event) => has(auditPlan(plan({ income: { events: [{ id: "i", name: "Job", ...event }] } }), NOW), code);
+  assert.ok(check({ end: { type: "year", value: "2030-01-01", modifier: "exclude" } }));
+  assert.ok(!check({ end: { type: "year", value: "2030-01-01", modifier: "include" } }));
+  assert.ok(check({ end: { type: "year", value: "2029-01-01", modifier: "include" } }));
+  const once = (value) => ({ frequency: "once", start: { type: "date", value }, end: at("none") });
+  assert.ok(check(once("2029-05-01")));
+  assert.ok(!check(once("2030-05-01")));
+  assert.ok(!check({}));
+});
+
+test("custom milestones that nothing uses are listed together", () => {
+  const code = "unused-milestones";
+  const milestones = [
+    ms("used", "2040-01-01"),
+    ms("chained", "2041-01-01"),
+    ms("follower", "", { criteria: [at("chained")] }),
+    ms("idle", "2042-01-01"),
+    ms("move", "2043-01-01", { relocation: { enabled: true } }),
+    ms("college", "2044-01-01", { removable: undefined, createdOn: "2030-01-01" }),
+    { id: "retirement", name: "Retirement", criteria: [] },
+  ];
+  const result = auditPlan(plan({ milestones, expenses: { events: [{ id: "e", start: at("used", "include") }] } }), NOW);
+  const found = result.findings.filter((f) => f.code === code);
+  assert.equal(found.length, 1);
+  assert.match(found[0].detail, /"follower", "idle", "college"/);
+  assert.doesNotMatch(found[0].detail, /used"|chained|move|Retirement/);
 });

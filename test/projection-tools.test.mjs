@@ -196,11 +196,36 @@ test("run_chance_of_success retries while the Run button mounts, then reports th
   });
   const result = parse(await register(bridge).get("projectionlab_run_chance_of_success")({}));
   assert.equal(result.started, true);
+  assert.equal("startedBy" in result, false);
   assert.equal(result.source, "ProjectionLab");
   assert.equal(result.totalTrials, 500);
   assert.equal(presses, 3);
   assert.equal(result.runRevision, 3);
   assert.match(result.next, /projectionlab_get_chance_of_success with runRevision 3/);
+});
+
+test("run_chance_of_success reports the run ProjectionLab starts when its screen opens", async () => {
+  let opened = false;
+  let presses = 0;
+  const bridge = scripted({
+    appState: () =>
+      appState({ route: opened ? "/chance-of-success" : "/plan/overview", monteCarlo: { ...appState().monteCarlo, running: opened } }),
+    openScreen: () => {
+      opened = true;
+      return { moved: true, route: "/chance-of-success" };
+    },
+    startMonteCarlo: () => {
+      presses += 1;
+      throw new ProjectionLabError("RUN_IN_PROGRESS", "A Chance of Success run is already in progress.");
+    },
+  });
+  const result = parse(await register(bridge).get("projectionlab_run_chance_of_success")({}));
+  assert.equal(result.started, true);
+  assert.equal(result.startedBy, "ProjectionLab");
+  assert.equal(result.runRevision, 3);
+  assert.equal(presses, 1);
+  assert.match(result.summary, /started the run itself/);
+  assert.match(result.next, /with runRevision 3/);
 });
 
 test("run_chance_of_success refuses while a run is in progress", async () => {

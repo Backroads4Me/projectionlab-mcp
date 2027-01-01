@@ -365,7 +365,7 @@ export function registerAddPlanEventTool(
           .record(z.string(), z.unknown())
           .optional()
           .describe(
-            'Dot-path overrides for existing fields on the type, keeping their JSON types (plus benchmarkAmount, advanceCreditPercent, householdSize on health-care expenses; healthcareType "aca" requires benchmarkAmount). See projectionlab://data-model.',
+            'Dot-path overrides for existing fields on the type, keeping their JSON types (plus benchmarkAmount, advanceCreditPercent, householdSize on health-care expenses; healthcareType "aca" requires benchmarkAmount, and relocation on milestones for a change of tax state). See projectionlab://data-model.',
           ),
         confirm: z
           .boolean()

@@ -60,6 +60,18 @@ test("getDataModelGroups returns the ProjectionLab 5 groups", () => {
   const observedV5 = new Set([
     "milestones.removable",
     "milestones.createdOn",
+    // Written to a plan copy in ProjectionLab 5.0.1 and read back in its projection.
+    "milestones.relocation",
+    "milestones.relocation.enabled",
+    "milestones.relocation.config.country",
+    "milestones.relocation.config.state",
+    "milestones.relocation.config.locality",
+    "accounts.rothConversions",
+    "accounts.rothConversions.type",
+    "accounts.rothConversions.start.type",
+    "accounts.rothConversions.start.value",
+    "accounts.rothConversions.start.modifier",
+    "accounts.rothConversions.data",
     "variables.bondSettings.allocation",
     "variables.alignment.type",
     "variables.alignment.date",

@@ -83,15 +83,39 @@ function valueText(
     : text;
 }
 
+const NO_NAMES: ReadonlyMap<string, string> = new Map();
+
+/** A whole Roth conversion schedule or relocation in words, or undefined for
+ * any other value, so a dry run shows what the user is approving. */
+function groupText(path: string, value: unknown, milestones: ReadonlyMap<string, string>): string | undefined {
+  if (path !== "rothConversions" && path !== "relocation") return undefined;
+  if (value === ABSENT || value === undefined || value === null) return "not set";
+  if (!isPlainObject(value)) return undefined;
+  if (path === "relocation") {
+    const config = isPlainObject(value.config) ? value.config : {};
+    const place = [config.state, config.country].filter((part) => typeof part === "string").join(", ");
+    return `${place || "no location"}${value.enabled === false ? " (off)" : ""}`;
+  }
+  const points = (Array.isArray(value.data) ? value.data : []).filter(isPlainObject);
+  const amounts = points.map((point) => `year ${String(point.x)}: ${formatValue(point.y, "dollars")}`);
+  const shown = amounts.length > 12 ? [...amounts.slice(0, 12), `and ${amounts.length - 12} more points`] : amounts;
+  const dollars = value.type === "today$" ? "today's dollars" : "future dollars";
+  return `starting at ${timingText(value.start, milestones) ?? "the stored start"}, ${shown.join(", ")} (${dollars})`;
+}
+
 /** "Label: old → new" lines for path-addressed changes in one data-model
  * scope (a settings section, an event section, or "accounts"). */
 export function fieldChangeLines(
   scope: string | undefined,
   changes: Record<string, SummaryFieldChange>,
+  milestones: ReadonlyMap<string, string> = NO_NAMES,
 ): string[] {
   return Object.entries(changes).map(([path, { before, after }]) => {
     const field = scope ? matchDataModelField(scope, path) : undefined;
     const label = field?.uiLabel ?? pathWords(path);
+    const groupFrom = groupText(path, before, milestones);
+    const groupTo = groupText(path, after, milestones);
+    if (groupFrom !== undefined && groupTo !== undefined) return `${label}: ${groupFrom} → ${groupTo}`;
     // A group of values is named, not listed: its contents may hold fields
     // the summary has no words for.
     if (isPlainObject(before) || isPlainObject(after)) return `${label}: changed`;
@@ -262,7 +286,7 @@ export function planEventChangeSummary(input: {
       lines.push(`${label}: ${from} → ${to}`);
     }
   }
-  lines.push(...fieldChangeLines(input.section, rest));
+  lines.push(...fieldChangeLines(input.section, rest, input.timing?.milestones));
   return render(`${what}:`, lines, BACKUP);
 }
 
@@ -296,7 +320,7 @@ export function planEventAddSummary(input: {
     const label = field?.uiLabel ?? pathWords(path);
     lines.push(
       isPlainObject(value)
-        ? `${label}: set${suffix}`
+        ? `${label}: ${groupText(path, value, input.timing.milestones) ?? "set"}${suffix}`
         : `${label}: ${valueText(value, path, field?.units, field?.allowedValues)}${suffix}`,
     );
   };

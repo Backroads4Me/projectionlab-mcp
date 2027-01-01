@@ -117,8 +117,8 @@ The server starts without `PL_API_KEY` so it can tell the agent what is missing;
 | `projectionlab_update_account` | Patch one Current Finances account by top-level fields or nested dot paths | Yes |
 | `projectionlab_update_account_balances` | Update the balance, cost basis, value or purchase price of up to 100 Current Finances accounts, debts and real assets in one batch, matched by exact ID or unique name; one snapshot covers the batch, and the result includes the net worth change (dry-run by default) | Yes |
 | `projectionlab_update_plan_event` | Patch one event by top-level fields or nested dot paths | Yes |
-| `projectionlab_add_plan_event` | Add one income or expense item built from ProjectionLab's defaults for its type | Yes |
-| `projectionlab_remove_plan_event` | Remove one income or expense item; refuses generated, locked, debt-payment and referenced items | Yes |
+| `projectionlab_add_plan_event` | Add one income or expense item built from ProjectionLab's defaults for its type, or one custom milestone, which may carry a relocation | Yes |
+| `projectionlab_remove_plan_event` | Remove one income or expense item or custom milestone; refuses built-in milestones and generated, locked, debt-payment and referenced items | Yes |
 | `projectionlab_update_plan_settings` | Patch existing assumptions, Monte Carlo, or withdrawal settings by path | Yes |
 | `projectionlab_update_plan_section` | Replace a whole section of a plan (dry-run by default) | Yes |
 | `projectionlab_clone_plan` | Copy a plan to a new, named plan for what-if scenarios | Yes |

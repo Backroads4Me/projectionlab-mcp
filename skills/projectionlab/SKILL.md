@@ -167,6 +167,12 @@ disagree.
   `projectionlab_select_plan`, then offer to keep the clone, apply the change
   to the main plan, or `projectionlab_delete_plan` the scratch clone;
   deletion refuses the plan open on the page.
+- **ACA income target.** When the plan holds income to a target in a year with
+  ACA coverage, read `subsidies.acaMagi` and `subsidies.acaSubsidies` for
+  those years again after any change that can move taxable income: a
+  conversion, an account balance or cost basis, a growth rate, a sale, or
+  spending paid from a taxable or pre-tax account. A small move across an
+  income limit can cost a whole year's subsidy.
 - **Early-Retirement ACA-to-Medicare Bridge Playbook.** Run
   `projectionlab_audit_plan`; inspect `subsidies.acaMagi` and
   `subsidies.acaSubsidies` in pre-65 years; compare
@@ -208,11 +214,9 @@ narrowest read that answers the question.
 | Does a plan I rebuilt by hand match the original | `projectionlab_diff` with `planA` and `planB` |
 | The confirmed writes since this server started, with the undo for each | `projectionlab_list_changes` |
 
-- `projectionlab_describe_schema` lists accounts by type. Every asset
-  appears with `marketValue` and `loanBalance` instead of `balance`, and a
-  real-estate asset as `type: "real-estate"`: ProjectionLab stores an asset's
-  loan in `balance` and its market value in `amount`, so the two are never
-  the same number.
+- `projectionlab_describe_schema` lists accounts by kind and type. A real
+  asset shows `value` and `purchasePrice` instead of a `balance`; its loan is
+  a separate debt record whose `securedByAssetId` names the asset.
 - `projectionlab_get_plan_section` takes a `section` (`income`, `expenses`,
   `accounts`, `assets`, `milestones`, `priorities`, `variables`,
   `withdrawalStrategy`, `montecarlo`), and optionally an `eventIdentifier`
@@ -263,14 +267,11 @@ narrowest read that answers the question.
   returned; it holds the user's private figures, so never send it outside
   the conversation yourself.
 - `projectionlab_get_current_finances` with an exact `accountId` and
-  `listPaths: true` lists that account's editable paths. Real-estate assets
-  (`type: "real-estate"` in `assets`) carry a `realEstate` block:
-  `marketValue` (stored `amount`), `loanBalance` (the loan's `balance`, not
-  the property's value; absent reads as 0), `netEquity` (marketValue minus
-  loanBalance, not the app's net-worth figure), loan terms when
-  `paymentMethod: "financed"`, and carrying costs where present. Answer
-  questions about a property's value or equity from that block, not from
-  the raw `balance`.
+  `listPaths: true` lists that account's editable paths. Without `listPaths`,
+  each real asset carries a `realAsset` block: `value`, `purchasePrice`, `loanBalance` (the
+  debts secured by it, added together), `equity` (value minus `loanBalance`)
+  and `securedDebts`. Answer questions about a property's value or equity from
+  that block.
 - `projectionlab_diff` answers "what changed?" in one read-only call, so it
   works while plan edits are turned off. `from` selects a saved snapshot with exactly
   one of `snapshotId`, `nBack` or `beforeTime`, the same selectors
@@ -441,6 +442,12 @@ Using them:
 - `outsideChanges` on a confirmed write lists what the user or another
   program changed in the plans since this server's last write or first read. The write keeps those changes. Mention them, and do not credit your
   write with a difference they can explain.
+- Before crediting a change with a new result, rule out the other causes:
+  check `outsideChanges`, or `projectionlab_diff` against a snapshot, for
+  edits the user made in between, and compare runs made with the same
+  settings. Runs repeat exactly unless `settings.montecarlo.randomSeed` is
+  `false` (New Sequences Each Run); only then treat a Chance of Success
+  difference of a point or two as possible noise, and say so.
 - `gated: true` means the account does not have all of ProjectionLab's
   features; no figures are returned, and the user reads what their account
   shows in the app.
@@ -644,7 +651,17 @@ These traits of the ProjectionLab 5 data show through the tools:
 - **Changing tax state.** Taxes follow the starting location until a milestone
   with a relocation. Add `relocation: { "config": { "country": "US", "state":
   "KY" } }` to a milestone, or create one with it; taxes change from that year
-  on, while expenses and property costs stay as entered.
+  on, while expenses and property costs stay as entered. The app's Start a
+  Chapter option only labels a stretch of the Life Map and changes no result.
+- **Medicare.** ProjectionLab generates a Medicare expense for each adult from
+  65 that estimates Part B and Part D premiums, with any income surcharge.
+  Medigap or Medicare Advantage counts only once it is chosen on that expense
+  in the app. Dental, vision and out-of-pocket costs need an expense of their
+  own, which must leave the Part B and D premiums out.
+- **Coverage that ends at 65.** Tie the end of an ACA expense to the month
+  that person turns 65, with a milestone dated that month. A milestone dated
+  January of that year leaves months with no insurance in the plan, and a
+  couple of different ages needs one end each.
 
 ## Changing the plan
 
@@ -655,11 +672,9 @@ Change the plan only when the user explicitly asks for that change.
 - Never guess a path. Read it first with `projectionlab_get_plan_settings`,
   `projectionlab_get_plan_section` or `projectionlab_get_current_finances`,
   the last two with `listPaths: true`.
-- Never assume a rate's scale. ProjectionLab stores most rates as
-  percentage points (`variables.inflation: 3` means 3%), but some as fractions
-  (`variables.taxStrategy.bracketRate: 0.22` means 22%). Read the current
-  value first and write the new one on the same scale; `projectionlab://data-model`
-  records each field's units and allowed values.
+- Never assume a rate's scale: most are percentage points, a few are
+  fractions (see "Rate-scale split"). Read the current value first and write
+  the new one on the same scale.
 - Never skip the dry run, and never pass `confirm: true` until the user has
   said yes to the change that exact dry run showed.
 - Never write to a plan the user did not name. If the user named no plan and
@@ -697,12 +712,9 @@ not enable writes on your own.
 
 ### Units
 
-The scale of a number is the easiest thing to get wrong.
-`projectionlab://data-model` records these scales:
+The scale of a number is the easiest thing to get wrong. "Rate-scale split"
+covers rates; for amounts:
 
-- Rates in `variables` are percentage points: `inflation: 3` means 3%.
-- `taxStrategy.bracketRate` and `taxStrategy.capGainsBracketRate` are decimal
-  fractions: `0.22` means 22%.
 - Dollar amounts are plain numbers.
 - An amount field carries an `amountType` beside it (for example `"today$"`)
   that says what basis the number is on, and a property carrying cost
@@ -710,7 +722,7 @@ The scale of a number is the easiest thing to get wrong.
   (`"%"` or `"today$"`) that decides whether the number is a percentage or a
   dollar amount.
 
-For every other field read `projectionlab://data-model`; with `listPaths: true`
+For any field's units and allowed values read `projectionlab://data-model`; with `listPaths: true`
 each listed path also comes back with `units` and `allowedValues` when the
 registry knows the field, each list with `allowedValuesEnforced`: only an
 enforced list refuses a write, and an unenforced one is a hint that may leave
@@ -778,7 +790,8 @@ Every tool below also takes `confirm` (default `false`, a dry run).
 | Assumption, Chance of Success or withdrawal setting | `projectionlab_update_plan_settings` | `planIdentifier`, `section`, `changes` (path -> value) |
 | One income, expense, account, asset, milestone or priority event in a plan | `projectionlab_update_plan_event` | `planIdentifier`, `section`, `eventIdentifier`, `pathChanges` |
 | A new income or expense item in a plan | `projectionlab_add_plan_event` | `planIdentifier`, `section` (`income` or `expenses`), `type`, optional `name`, `amount`, `start`, `end`, `pathChanges` |
-| A new custom milestone in a plan | `projectionlab_add_plan_event` | `planIdentifier`, `section` (`"milestones"`), `type` (`"milestone"` or `"custom"`), `name`, `milestoneCriteria` (1-5 criteria), optional `icon`/`color` via `pathChanges` |
+| A new custom milestone in a plan | `projectionlab_add_plan_event` | `planIdentifier`, `section` (`"milestones"`), `type` (`"milestone"` or `"custom"`), `name`, `milestoneCriteria` (1-5 criteria), optional `icon`, `color` or `relocation` via `pathChanges` |
+| A Roth conversion of a known amount in a known year | `projectionlab_update_plan_event` | `section: "accounts"`, the source account, `pathChanges: { "rothConversions": ... }` (see "Dynamic strategy vs. manual Roth conversions") |
 | Remove an income, expense or custom milestone item | `projectionlab_remove_plan_event` | `planIdentifier`, `section` (`income`, `expenses` or `milestones`), `eventIdentifier` |
 | One Current Finances account, debt or real asset | `projectionlab_update_account` | `accountId` (exact), `pathChanges` |
 | Several Current Finances accounts, debts or real assets in one batch | `projectionlab_update_account_balances` | `updates`: `[{ accountIdentifier, balance?, costBasis?, value?, purchasePrice? }]` |

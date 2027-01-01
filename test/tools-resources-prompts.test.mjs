@@ -663,7 +663,7 @@ test("analyze-plan and compare-plans start with targeted reads and audits, not w
   assert.match(comparison, /projectionlab_get_chance_of_success/);
 });
 
-test("optimize-tax evaluates the automated conversion strategy before manual schedules", async () => {
+test("optimize-tax uses the automated strategy to find amounts and a manual schedule for known ones", async () => {
   const server = fakeServer();
   registerPrompts(server, fakeBridge({ plans: [] }));
   const optimize = (await server.prompts.get("optimize-tax").handler({ planName: "Main" }))
@@ -671,8 +671,8 @@ test("optimize-tax evaluates the automated conversion strategy before manual sch
     .join("\n");
   assert.match(optimize, /variables\.rothConversionStrategy/);
   assert.match(optimize, /variables\.taxStrategy/);
-  assert.match(optimize, /before proposing a brittle manual/);
-  assert.match(optimize, /accounts\.events\[\]\.rothConversions/);
+  assert.match(optimize, /already decided an amount.*manual `rothConversions` schedule/);
+  assert.match(optimize, /never income and expense events/);
   assert.match(optimize, /bracket, ceiling and time-range settings/);
   assert.match(optimize, /ACA\/IRMAA\/NIIT guardrails/);
 });

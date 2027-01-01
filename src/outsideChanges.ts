@@ -1,5 +1,6 @@
 import { createDiffBudget, diffPlan, type ChangeEntry } from "./diff.js";
 import type { PlanObj } from "./plans.js";
+import { redactSecrets } from "./redact.js";
 
 /** Field changes reported before the rest are only counted. */
 const FIELD_CAP = 20;
@@ -10,7 +11,7 @@ const ITEM_CAP = 20;
 export interface OutsideChange {
   planId: string;
   planName: string;
-  /** The plan section, or "settings" for the plan's own fields. */
+  /** The plan section, "settings" for the plan's own fields, or "plan" for a whole plan. */
   section: string;
   /** The item's name; absent for settings. */
   item?: string;
@@ -26,8 +27,9 @@ export interface OutsideChanges {
 }
 
 /**
- * What differs between two reads of the plans, for plans present in both,
- * leaving out the fields ProjectionLab computes. Undefined when nothing does.
+ * What differs between two reads of the plans, leaving out the fields
+ * ProjectionLab computes. Undefined when nothing does, and when the two reads
+ * share no plan, which means that they come from different accounts.
  */
 export function outsideChanges(before: unknown[], now: unknown[]): OutsideChanges | undefined {
   const isPlan = (plan: unknown): plan is PlanObj =>
@@ -35,10 +37,21 @@ export function outsideChanges(before: unknown[], now: unknown[]): OutsideChange
   const previous = new Map(before.filter(isPlan).map((plan) => [plan.id, plan]));
   const budget = createDiffBudget({ fieldChangeCap: FIELD_CAP, entryCap: ITEM_CAP });
   const changes: OutsideChange[] = [];
+  const current = now.filter(isPlan);
+  if (!current.some((plan) => previous.has(plan.id))) return undefined;
 
-  for (const plan of now.filter(isPlan)) {
+  const wholePlan = (plan: PlanObj, change: "added" | "removed") => {
+    changes.push({ planId: String(plan.id), planName: String(plan.name ?? "unnamed"), section: "plan", change });
+  };
+  const currentIds = new Set(current.map((plan) => plan.id));
+  for (const [id, plan] of previous) if (!currentIds.has(id)) wholePlan(plan, "removed");
+
+  for (const plan of current) {
     const was = previous.get(plan.id);
-    if (!was) continue;
+    if (!was) {
+      wholePlan(plan, "added");
+      continue;
+    }
     const diff = diffPlan(was, plan, budget);
     if (!diff.changed) continue;
     const where = { planId: diff.id, planName: diff.name };
@@ -68,5 +81,15 @@ export function outsideChanges(before: unknown[], now: unknown[]): OutsideChange
 
   const omitted = budget.omittedFieldChanges + budget.omittedEntries;
   if (changes.length === 0 && omitted === 0) return undefined;
-  return { changes, ...(omitted > 0 ? { omitted } : {}) };
+  return redactSecrets({ changes, ...(omitted > 0 ? { omitted } : {}) }, { byName: true });
+}
+
+/** Two reports from one operation's successive writes, as one. */
+export function mergeOutsideChanges(
+  first: OutsideChanges | undefined,
+  second: OutsideChanges | undefined,
+): OutsideChanges | undefined {
+  if (!first || !second) return first ?? second;
+  const omitted = (first.omitted ?? 0) + (second.omitted ?? 0);
+  return { changes: [...first.changes, ...second.changes], ...(omitted > 0 ? { omitted } : {}) };
 }

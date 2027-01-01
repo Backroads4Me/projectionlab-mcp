@@ -35,7 +35,7 @@ export type EditAccess = "enabled" | "disabled" | "unsupported";
  * reflects the write.
  *
  * `outsideChanges` lists what the user or another program changed in the
- * plans since this server last wrote them, or first read them, as found just
+ * plans since this server's last write, or its first read, as found just
  * before the write. The write keeps those changes.
  */
 export interface WriteContext {

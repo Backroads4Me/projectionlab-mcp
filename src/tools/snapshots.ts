@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { toJson } from "../json.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { mergeOutsideChanges } from "../outsideChanges.js";
 import { type Bridge, type WriteContext, writeContextFields } from "../bridge.js";
 import { refusedBeforeWrite, resolveSnapshot, type SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
@@ -212,7 +213,7 @@ export function registerSnapshotTools(
         );
 
         const restoredSections: string[] = [];
-        let written: WriteContext | void = undefined;
+        let written: WriteContext = {};
         try {
           // restorePlans replaces every plan, so refuse when a plan was saved
           // in ProjectionLab since the read above. This early check refuses
@@ -236,22 +237,24 @@ export function registerSnapshotTools(
             const sectionData = snapshot.data[section];
             if (sectionData === undefined) continue;
 
+            let step: WriteContext | void;
             switch (section) {
               case "currentFinances":
-                written = await bridge.restoreCurrentFinances(sectionData);
+                step = await bridge.restoreCurrentFinances(sectionData);
                 break;
               case "plans":
-                written = await bridge.restorePlansIfUnchanged(
+                step = await bridge.restorePlansIfUnchanged(
                   currentPlans,
                   sectionData as unknown[],
                 );
                 break;
               case "settings":
-                written = await bridge.restoreSettings(sectionData);
+                step = await bridge.restoreSettings(sectionData);
                 break;
               default:
                 continue;
             }
+            written = { ...step, outsideChanges: mergeOutsideChanges(written.outsideChanges, step?.outsideChanges) };
             restoredSections.push(section);
           }
         } catch (err) {

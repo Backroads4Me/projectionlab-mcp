@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { openAppScreen, readAppState, type ProjectionRead } from "./appResults.js";
 import type { Bridge, WriteContext } from "./bridge.js";
-import { ProjectionLabError } from "./errors.js";
+import { redactSecrets } from "./redact.js";
 import { settledProjection } from "./settledProjection.js";
 
 /** Years listed per figure before the rest are only counted. */
@@ -27,7 +27,8 @@ export const includeEffectsArg = z
   .describe(
     "With confirm=true, also read ProjectionLab's projection before and after the write and return what moved in " +
       "`effects`: final net worth and, by year, income, taxes, shortfall, Roth conversions, ACA subsidies, and ACA MAGI in the years with a subsidy. " +
-      "Works for the plan open in ProjectionLab, opens the plan screen when needed, and adds a few seconds.",
+      "Works for the plan open in ProjectionLab and opens the plan screen when needed. It adds a few seconds, or up to 30 " +
+      "when ProjectionLab does not run the projection again.",
   );
 
 export interface FigureEffect {
@@ -50,13 +51,15 @@ export type WriteEffects =
       /** Only the figures that moved. */
       changed: Partial<Record<FigureName, FigureEffect>>;
       unchanged: FigureName[];
+      /** Figures the connected extension cannot read. */
+      notReadable?: FigureName[];
       notes?: string[];
     };
 
 /** The projection before a write, or why it could not be read. */
 export type EffectsBaseline = { read: ProjectionRead; notes: string[] } | { reason: string };
 
-const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const reasonOf = (err: unknown): string => redactSecrets(err instanceof Error ? err.message : String(err));
 
 /**
  * Reads the settled projection before a write. `planId` is the plan being
@@ -119,6 +122,7 @@ export function compareProjections(
 ): WriteEffects {
   const changed: Partial<Record<FigureName, FigureEffect>> = {};
   const unchanged: FigureName[] = [];
+  const notReadable: FigureName[] = [];
   // ProjectionLab reports ACA MAGI for every year; it matters only in the
   // years either projection has a subsidy.
   const subsidized = new Set(
@@ -127,6 +131,10 @@ export function compareProjections(
     ),
   );
   for (const [name, field] of Object.entries(FIGURES) as [FigureName, string][]) {
+    if ([before, after].some((read) => read.years.length > 0 && read.years.every((row) => row[field] == null))) {
+      notReadable.push(name);
+      continue;
+    }
     const figures = (read: ProjectionRead) => {
       const all = byYear(read, field);
       return name === "acaMagi" ? new Map([...all].filter(([year]) => subsidized.has(year))) : all;
@@ -160,6 +168,7 @@ export function compareProjections(
     finalNetWorth: { before: rounded(before.finalNetWorth), after: rounded(after.finalNetWorth) },
     changed,
     unchanged,
+    ...(notReadable.length > 0 ? { notReadable } : {}),
     ...(notes.length > 0 ? { notes } : {}),
   };
 }
@@ -182,14 +191,8 @@ export async function effectsField(
     const read = await settledProjection(bridge, planId, revision ?? undefined, { fields: CATEGORY_FIELDS });
     return { effects: compareProjections(baseline.read, read, baseline.notes) };
   } catch (err) {
-    const unchanged = err instanceof ProjectionLabError && err.code === "PROJECTION_TIMEOUT";
     return {
-      effects: {
-        available: false,
-        reason: unchanged
-          ? `${err.message} The write is saved; ProjectionLab leaves the projection as it was when a change does not affect it.`
-          : `The write is saved, but its effects could not be read: ${reasonOf(err)}`,
-      },
+      effects: { available: false, reason: `The write is saved, but its effects could not be read: ${reasonOf(err)}` },
     };
   }
 }

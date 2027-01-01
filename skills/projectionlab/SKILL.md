@@ -438,9 +438,8 @@ Using them:
   `available: false` comes with a `reason`, and the write is saved all the
   same. Use it for any change that can move income in a year with an ACA
   subsidy, including a cost basis or an account balance.
-- `outsideChanges` on a confirmed plan write lists what the user or another
-  program changed in the plans since this server last wrote or first read
-  them. The write keeps those changes. Mention them, and do not credit your
+- `outsideChanges` on a confirmed write lists what the user or another
+  program changed in the plans since this server's last write or first read. The write keeps those changes. Mention them, and do not credit your
   write with a difference they can explain.
 - `gated: true` means the account does not have all of ProjectionLab's
   features; no figures are returned, and the user reads what their account

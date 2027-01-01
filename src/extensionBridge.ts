@@ -243,8 +243,11 @@ export class ExtensionBridge implements Bridge {
   private opChain: Promise<unknown> = Promise.resolve();
   private exportCache: { data: ExportedData; at: number } | null = null;
   /** The plans as first read after this server's last write, or as first
-   * read at all. What differs from them was changed by someone else. */
+   * read at all. What differs from them was changed by someone else. Null
+   * from a write until the next read. */
   private knownPlans: unknown[] | null = null;
+  /** The executor instance `knownPlans` was read from. */
+  private knownPlansFrom = "";
 
   constructor() {
     this.token = config.wsToken ?? this.loadOrCreateToken();
@@ -500,7 +503,6 @@ export class ExtensionBridge implements Bridge {
       // old executor never sent must not drop the new one at the next
       // heartbeat tick. The new socket and the heartbeat stay as they are.
       this.exportCache = null;
-      this.knownPlans = null;
       this.awaitingPong = false;
       this.abandonRequests("executor was replaced");
     }
@@ -1246,9 +1248,36 @@ export class ExtensionBridge implements Bridge {
       ])) as ExportedData;
       log.info("extension", `exportData completed in ${Date.now() - start}ms`);
       this.exportCache = { data, at: Date.now() };
-      this.knownPlans ??= plansOf(data);
+      if (this.knownPlans === null) {
+        this.knownPlans = plansOf(data);
+        this.knownPlansFrom = this.connInstanceId;
+      }
       return data;
     });
+  }
+
+  /** Compares `current` with the known plans and forgets them, because the
+   * write that follows changes what this server knows. */
+  private takeOutsideChanges(current: unknown[]): Pick<WriteContext, "outsideChanges"> {
+    const known = this.knownPlansFrom === this.connInstanceId ? this.knownPlans : null;
+    this.knownPlans = null;
+    const outside = known ? outsideChanges(known, current) : undefined;
+    return outside ? { outsideChanges: outside } : {};
+  }
+
+  /** `takeOutsideChanges` for a write that does not read the plans itself.
+   * ProjectionLab copies account changes into plans, so the comparison has to
+   * happen first. A read that fails reports nothing and lets the write go on. */
+  private async readOutsideChanges(): Promise<Pick<WriteContext, "outsideChanges">> {
+    if (this.knownPlans === null) return {};
+    try {
+      const data = (await this.request("exportData", [{ key: this.requireApiKey() }])) as ExportedData;
+      return this.takeOutsideChanges(exportSections(data).plans);
+    } catch (err) {
+      log.warn("extension", `Could not compare the plans before a write: ${err}`);
+      this.knownPlans = null;
+      return {};
+    }
   }
 
   async updateAccount(
@@ -1266,9 +1295,9 @@ export class ExtensionBridge implements Bridge {
         if (force) opts.force = "true";
         const guard = await this.assertWriteSupported("updateAccount");
         const context = await this.writeContext();
-        this.knownPlans = null;
+        const outside = await this.readOutsideChanges();
         await this.request("updateAccount", [accountId, data, opts], REQUEST_TIMEOUT_MS, guard);
-        return context;
+        return { ...context, ...outside };
       } finally {
         this.invalidateCache();
       }
@@ -1282,9 +1311,9 @@ export class ExtensionBridge implements Bridge {
         const guard = await this.assertWriteSupported(method);
         const context = await this.writeContext();
         log.info("extension", `Calling ${method}`);
-        this.knownPlans = null;
+        const outside = await this.readOutsideChanges();
         await this.request(method, [payload, { key }], REQUEST_TIMEOUT_MS, guard);
-        return context;
+        return { ...context, ...outside };
       } finally {
         this.invalidateCache();
       }
@@ -1312,11 +1341,10 @@ export class ExtensionBridge implements Bridge {
         const changes = planChanges(read, current);
         if (changes.length > 0) throw planConflictError(changes);
         const context = await this.writeContext();
-        const outside = this.knownPlans ? outsideChanges(this.knownPlans, current) : undefined;
+        const outside = this.takeOutsideChanges(current);
         log.info("extension", "Calling restorePlans");
-        this.knownPlans = null;
         await this.request("restorePlans", [plans, { key }], REQUEST_TIMEOUT_MS, guard);
-        return outside ? { ...context, outsideChanges: outside } : context;
+        return { ...context, ...outside };
       } finally {
         this.invalidateCache();
       }

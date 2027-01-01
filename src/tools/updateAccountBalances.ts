@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { type Bridge, writeContextFields } from "../bridge.js";
+import { type Bridge, type WriteContext, writeContextFields } from "../bridge.js";
 import type { SnapshotManager } from "../snapshot.js";
 import { requireEditsEnabled } from "../editAccess.js";
 import {
@@ -17,6 +17,7 @@ import { redactSecrets } from "../redact.js";
 import { exportSections } from "../layout.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { accountBalancesBatchSummary } from "../changeSummary.js";
+import { mergeOutsideChanges } from "../outsideChanges.js";
 import { effectsField, includeEffectsArg, readEffectsBaseline } from "../writeEffects.js";
 
 const ACCOUNT_FIELD_CONTEXT = {
@@ -339,14 +340,15 @@ export function registerUpdateAccountBalancesTool(
         );
 
         const applied: ResolvedTarget[] = [];
-        let written: Awaited<ReturnType<Bridge["updateAccount"]>> = undefined;
+        let written: WriteContext = {};
         try {
           for (const target of changedTargets) {
             const write = () => bridge.updateAccount(target.entry.key, target.patch, undefined);
             if (applied.length === 0) {
-              written = await snapshots.guard(snapshot, write);
+              written = (await snapshots.guard(snapshot, write)) ?? {};
             } else {
-              written = await write();
+              const latest: WriteContext | void = await write();
+              written = { ...latest, outsideChanges: mergeOutsideChanges(written.outsideChanges, latest?.outsideChanges) };
             }
             applied.push(target);
           }

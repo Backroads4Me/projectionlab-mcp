@@ -8,12 +8,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 process.env.LOG_LEVEL = "error";
+process.env.PL_API_KEY = "test-api-key";
 
 const { compareProjections, effectsField, readEffectsBaseline } = await import("../dist/writeEffects.js");
 const { outsideChanges } = await import("../dist/outsideChanges.js");
 
 const PLAN = { id: "plan_a", name: "Sample plan" };
-const year = (y, extra = {}) => ({ year: y, income: 100, taxes: 10, shortfall: 0, ...extra });
+const year = (y, extra = {}) => ({
+  year: y, income: 100, taxes: 10, shortfall: 0,
+  "subsidies.acaMagi": [], "subsidies.acaSubsidies": [], "income.rothConversions": [], ...extra,
+});
 const read = (overrides = {}) => ({
   plan: PLAN,
   route: "/plan/overview",
@@ -97,8 +101,8 @@ test("a projection that cannot be read gives a reason and never fails the write"
   assert.equal(effects.available, false);
   assert.match(effects.reason, /Other plan/);
 
-  const broken = { async appRequest() { throw new Error("page went away"); } };
-  assert.deepEqual(await readEffectsBaseline(broken, "plan_a"), { reason: "page went away" });
+  const broken = { async appRequest() { throw new Error("page went away test-api-key"); } };
+  assert.deepEqual(await readEffectsBaseline(broken, "plan_a"), { reason: "page went away [REDACTED]" });
 
   const gated = await readEffectsBaseline(bridgeOf({ projection: () => read({ allFeatures: false }) }), "plan_a");
   assert.match(gated.reason, /features/);
@@ -123,7 +127,7 @@ const plan = (overrides = {}) => ({
 
 test("outside changes name the plan, item and values, and ignore computed fields", () => {
   assert.equal(outsideChanges([plan()], [plan({ lastUpdated: 2, simKey: "k" })]), undefined);
-  assert.equal(outsideChanges([plan()], [{ ...plan(), id: "plan_new" }]), undefined);
+  assert.equal(outsideChanges([plan()], [{ ...plan(), id: "plan_new" }]), undefined, "no shared plan");
   const result = outsideChanges(
     [plan()],
     [plan({
@@ -149,4 +153,20 @@ test("outside changes past the cap are counted", () => {
   const result = outsideChanges([plan({ expenses: events(30, 1) })], [plan({ expenses: events(30, 2) })]);
   assert.equal(result.changes.length, 20);
   assert.ok(result.omitted >= 10);
+});
+
+test("figures the extension cannot read are named, not called unchanged", () => {
+  const old = () => read({ years: [year(2030, { "subsidies.acaMagi": null, "subsidies.acaSubsidies": null, "income.rothConversions": null })] });
+  const effects = compareProjections(old(), old());
+  assert.deepEqual(effects.unchanged, ["income", "taxes", "shortfall"]);
+  assert.deepEqual(effects.notReadable, ["acaMagi", "acaSubsidies", "rothConversions"]);
+});
+
+test("added and removed plans are outside changes, and secrets are hidden", () => {
+  const other = { id: "plan_b", name: "Other" };
+  const added = outsideChanges([plan()], [plan(), other]);
+  assert.deepEqual(added.changes, [{ planId: "plan_b", planName: "Other", section: "plan", change: "added" }]);
+  assert.equal(outsideChanges([plan(), other], [plan()]).changes[0].change, "removed");
+  const leaked = outsideChanges([plan()], [plan({ note: "x test-api-key y" })]);
+  assert.doesNotMatch(JSON.stringify(leaked), /test-api-key/);
 });

@@ -300,6 +300,9 @@ slightly differently.
   \`projectionlab_select_plan\`, then offer to keep the clone, apply the change
   to the main plan, or \`projectionlab_delete_plan\` the scratch clone;
   deletion refuses the plan open on the page.
+- **ACA income target.** In years with an ACA income target, read
+  \`subsidies.acaMagi\` and \`subsidies.acaSubsidies\` again after any change
+  that can move taxable income, including an account balance or cost basis.
 - **Early-Retirement ACA-to-Medicare Bridge Playbook.** Run
   \`projectionlab_audit_plan\`; inspect \`subsidies.acaMagi\` and
   \`subsidies.acaSubsidies\` in pre-65 years; compare

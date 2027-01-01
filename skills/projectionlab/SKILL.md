@@ -398,9 +398,12 @@ tab. None needs "Enable agent plan edits", because none changes plan data.
   of Success screen, as the user would, and returns once the run has started,
   leaving the user on that screen. A new run replaces the previous results, so
   start one only when the user asks. Its result carries the new run's
-  `runRevision`; a `RUN_IN_PROGRESS` error carries it in `details` when
-  ProjectionLab is already running one, often the run it starts by itself
-  after a plan change.
+  `runRevision`. ProjectionLab often starts a run by itself when that screen
+  opens after a plan change; the tool then reports that run, with
+  `pressedRun: false`. A `RUN_IN_PROGRESS` error means a run was
+  already going before the call, which ProjectionLab may have started itself,
+  so do not tell the user that they started it. Its `details` carry the
+  `runRevision`.
 - `projectionlab_get_chance_of_success` reads the latest run without starting
   one: progress while it runs (call again while `running: true`), then the
   chance of success, the outcome counts, percentile bands for each chart

@@ -343,7 +343,7 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
       description:
         "Starts ProjectionLab's own Chance of Success run for the active plan, the way the user would: " +
         "opens the Chance of Success screen (refused with APP_BUSY while a dialog is open), presses Run or " +
-        "Re-run, and returns once the run has started, leaving the user on that screen. Then read the " +
+        "Re-run unless ProjectionLab starts the run itself, and returns once the run has started, leaving the user on that screen. Then read the " +
         "result with projectionlab_get_chance_of_success. A new run replaces the previous results. The run " +
         "changes no plan input, but before it starts ProjectionLab resets the plan's stored chart metric if " +
         "that is not one of the plan's metrics, as it does when the user presses Run. It works with plan " +
@@ -375,11 +375,20 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         }
         await openAppScreen(bridge, "chanceOfSuccess");
         const pressDeadline = Date.now() + RUN_START_WAIT_MS;
-        let pressed: { pressed: string; runRevisionBefore: number | null; route: string } | undefined;
+        let pressed: { runRevisionBefore: number | null } | undefined;
+        // ProjectionLab starts a run by itself when its Chance of Success
+        // screen opens after a plan change. No run was going when this call
+        // began, so a run met here is as fresh as one this call would start.
+        let pressedRun = true;
         while (!pressed) {
           try {
             pressed = await startMonteCarloRun(bridge);
           } catch (err) {
+            if (err instanceof ProjectionLabError && err.code === "RUN_IN_PROGRESS") {
+              pressed = { runRevisionBefore: state.monteCarlo.runRevision };
+              pressedRun = false;
+              break;
+            }
             // The screen may still be mounting its Run button.
             if (!(err instanceof ProjectionLabError) || err.code !== "RUN_UNAVAILABLE" || Date.now() >= pressDeadline) throw err;
             await sleep(POLL_MS);
@@ -396,13 +405,18 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
             return text({
               source: "ProjectionLab",
               started: true,
+              pressedRun,
               plan: now.activePlan,
               screen: now.route,
               totalTrials: now.monteCarlo.totalTrials,
               ...(runRevision === null ? {} : { runRevision }),
               summary:
                 `ProjectionLab is running Chance of Success for "${now.activePlan.name}" ` +
-                `(${now.monteCarlo.totalTrials.toLocaleString("en-US")} trials). The user is on ${now.route}.`,
+                `(${now.monteCarlo.totalTrials.toLocaleString("en-US")} trials).` +
+                (pressedRun
+                  ? ""
+                  : " The run began before Run was pressed; ProjectionLab usually starts one itself when this screen opens after a plan change.") +
+                ` The user is on ${now.route}.`,
               next:
                 runRevision === null
                   ? "call projectionlab_get_chance_of_success"
@@ -414,7 +428,9 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         }
         throw new ProjectionLabError(
           "RUN_UNAVAILABLE",
-          "Run was pressed in ProjectionLab, but no Chance of Success run started.",
+          pressedRun
+            ? "Run was pressed in ProjectionLab, but no Chance of Success run started."
+            : "A Chance of Success run that began as the screen opened stopped without a result.",
           "Ask the user to look at the Chance of Success screen; the plan may need attention before it runs.",
         );
       } catch (err) {

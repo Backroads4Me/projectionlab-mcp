@@ -41,3 +41,11 @@ test("a field with no items or an object value stays one column", () => {
   assert.deepEqual(table, { columns: ["year", "spouseAge", "income.*", "endingValues"], rows: [[2030, 50, [], { a: 1 }]] });
   assert.deepEqual(projectionTable([]), { columns: [], rows: [] });
 });
+
+test("items without an id are kept apart by type, and secret-named fields are hidden", () => {
+  const table = projectionTable([
+    { year: 2030, token: "abc", "income.*": [item(null, "Work", "salary", 1), item(null, "Work", "bonus", 2)] },
+  ]);
+  assert.deepEqual(table.columns, ["year", "token", "income: Work (salary)", "income: Work (bonus)"]);
+  assert.deepEqual(table.rows, [[2030, "[REDACTED]", 1, 2]]);
+});

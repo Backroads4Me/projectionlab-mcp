@@ -1,3 +1,5 @@
+import { redactSecrets } from "./redact.js";
+
 /**
  * The yearly projection as one header and one list of values per year, for
  * reading many years in little space. Rows repeat every field name and, for
@@ -20,7 +22,7 @@ const isLineItems = (value: unknown): value is LineItem[] =>
   Array.isArray(value) &&
   value.every((item) => !!item && typeof item === "object" && typeof (item as LineItem).amount === "number");
 
-/** Whole dollars, with decimals kept on small figures such as rates. */
+/** A whole number from 100 up; up to four decimals below, which keeps rates readable. */
 function compactNumber(value: number): number {
   return Math.abs(value) >= 100 ? Math.round(value) : Math.round(value * 10_000) / 10_000;
 }
@@ -33,8 +35,12 @@ const compact = (value: unknown): unknown => (typeof value === "number" ? compac
  * a jointly owned item's two halves are added together, an item a year lacks
  * is 0, and an item that is 0 in every year is left out. Two items with one
  * name are told apart by type, then by id.
+ *
+ * Field names become header text here, out of reach of redaction by name, so
+ * the rows are redacted first.
  */
-export function projectionTable(years: Record<string, unknown>[]): ProjectionTable {
+export function projectionTable(rawYears: Record<string, unknown>[]): ProjectionTable {
+  const years = redactSecrets(rawYears, { byName: true });
   const fields = [...new Set(years.flatMap((row) => Object.keys(row)))];
   const columns: string[] = [];
   const cells: ((row: Record<string, unknown>) => unknown)[] = [];
@@ -49,7 +55,7 @@ export function projectionTable(years: Record<string, unknown>[]): ProjectionTab
       continue;
     }
 
-    const keyOf = (item: LineItem) => String(item.id ?? item.name ?? item.type);
+    const keyOf = (item: LineItem) => String(item.id ?? `${String(item.name)} (${String(item.type)})`);
     const items = new Map<string, { name: string; type: string; byRow: Map<unknown, number> }>();
     for (const row of years) {
       for (const item of (row[field] ?? []) as LineItem[]) {

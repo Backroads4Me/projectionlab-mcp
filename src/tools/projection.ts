@@ -35,7 +35,7 @@ function dollarsPhrase(dollars: "today" | "future" | null | undefined, noInflati
 const yearPhrase = (ref: YearRef | null): string =>
   ref ? `${ref.year}${ref.age === null ? "" : `, age ${ref.age}`}` : "year not shown";
 
-function projectionSummary(read: ProjectionRead): string {
+function projectionSummary(read: ProjectionRead, yearsOmitted: boolean): string {
   const parts = [
     `ProjectionLab projects "${read.plan.name}"` +
       (read.outcome.status ? ` with the outcome "${read.outcome.status}".` : "."),
@@ -47,7 +47,11 @@ function projectionSummary(read: ProjectionRead): string {
     parts.push(
       `Compare is on against "${read.compare.referenceName ?? "another plan"}"` +
         (read.compare.whatIf ? " (What If)" : "") +
-        (read.compare.years ? "; its projection is in compare." : "; its projection is not readable yet."),
+        (!read.compare.years
+          ? "; its projection is not readable yet."
+          : yearsOmitted
+            ? "; its yearly figures were left out."
+            : "; its projection is in compare."),
     );
   }
   parts.push(`The user is on ${read.route}.`);
@@ -175,7 +179,7 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
           .optional()
           .describe(
             "\"table\" returns `table` ({ columns, rows }) in place of `years`: one header, one list of values per year, one " +
-              "column per line item, whole dollars. Use it for more than a few years or any \"category.*\" field. Default \"rows\".",
+              "column per line item, figures of 100 or more rounded to whole numbers. Use it for more than a few years or any \"category.*\" field. Default \"rows\".",
           ),
         omitMilestones: z.boolean().optional().describe("Leave the milestone list out."),
       },
@@ -251,7 +255,7 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         return text({
           ...base,
           gated: false,
-          summary: projectionSummary(read),
+          summary: projectionSummary(read, yearsOmitted),
           notes,
           dollars: read.dollars,
           noInflation: read.noInflation,
@@ -269,12 +273,8 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
               : { years: read.years }),
           rollups,
           ...(phases === undefined ? {} : { phases }),
-          ...(omitMilestones === true
-            ? {}
-            : {
-                milestones: events.milestones,
-                ...(allEvents === true ? {} : { otherEvents: events.otherEvents }),
-              }),
+          ...(omitMilestones === true ? {} : { milestones: events.milestones }),
+          ...(allEvents === true ? {} : { otherEvents: events.otherEvents }),
           compare,
         });
       } catch (err) {

@@ -118,7 +118,7 @@ start, offer workflows like these:
   connected tool supplies them, and `projectionlab_update_account` updates one
   matching Current Finances account or `projectionlab_update_account_balances`
   updates several in one previewed, snapshotted batch.
-- **Plan audit**: `projectionlab_audit_plan` runs six deterministic checks for
+- **Plan audit**: `projectionlab_audit_plan` runs deterministic checks for
   common modeling pitfalls; also read the plan and flag stale balances,
   expenses that end too early or never end, inconsistent growth or inflation
   settings, and benefit start ages that look unintended.
@@ -190,7 +190,7 @@ narrowest read that answers the question.
 | Question | Tool |
 |---|---|
 | Plan names, account IDs, counts | `projectionlab_describe_schema` |
-| Deterministic audit for six modeling pitfalls | `projectionlab_audit_plan` |
+| Deterministic audit for common modeling pitfalls | `projectionlab_audit_plan` |
 | Today's balances and net worth | `projectionlab_get_summary` |
 | One whole plan (large; use only when a targeted read cannot answer) | `projectionlab_get_plan` |
 | One section of a plan, one event, or one path in it | `projectionlab_get_plan_section` |

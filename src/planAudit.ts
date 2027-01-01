@@ -56,12 +56,61 @@ function hasPositiveNumber(value: unknown): boolean {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
+/** A plan's milestones, whether stored as a list or under `events`. */
+function milestonesOf(plan: PlanObj): PlanObj[] {
+  return getEvents(plan.milestones)
+    .map(asObject)
+    .filter((milestone): milestone is PlanObj => milestone !== undefined);
+}
+
 /**
- * Run the six checks against one plan and return findings in a stable order:
- * ACA benchmark, ACA ceiling, greedy priorities, shadowed account growth,
- * grow$ compounding, then Textbook Withdrawals.
+ * The calendar date a stored timing names, or undefined when it takes
+ * ProjectionLab to place it: an age, a net worth or another condition, a
+ * milestone with several criteria, or an offset.
  */
-export function auditPlan(plan: PlanObj): AuditResult {
+function timingDate(timing: unknown, milestones: PlanObj[], seen: readonly string[] = []): Date | undefined {
+  const ref = asObject(timing);
+  if (!ref) return undefined;
+  if (ref.modifier !== undefined && ref.modifier !== "include" && ref.modifier !== "exclude") return undefined;
+  if (ref.type === "date" || ref.type === "year") {
+    const date = typeof ref.value === "string" ? new Date(`${ref.value.slice(0, 10)}T00:00:00Z`) : undefined;
+    return date && !Number.isNaN(date.getTime()) ? date : undefined;
+  }
+  if (ref.type !== "milestone" || typeof ref.value !== "string" || seen.includes(ref.value)) return undefined;
+  const criteria = milestones.find((milestone) => milestone.id === ref.value)?.criteria;
+  return Array.isArray(criteria) && criteria.length === 1
+    ? timingDate(criteria[0], milestones, [...seen, ref.value])
+    : undefined;
+}
+
+/**
+ * The first day an event no longer applies, or undefined when it cannot be
+ * placed. An end that includes its date counts as running to the end of that
+ * year, so a finding never rests on a partial year. A one-time event's stored
+ * end is unused, so its start stands in.
+ */
+function endedBy(event: PlanObj, milestones: PlanObj[]): Date | undefined {
+  const ref = event.frequency === "once" ? event.start : event.end;
+  const date = timingDate(ref, milestones);
+  if (!date) return undefined;
+  if (event.frequency !== "once" && asObject(ref)?.modifier === "exclude") return date;
+  return new Date(Date.UTC(date.getUTCFullYear() + 1, 0, 1));
+}
+
+const isoDay = (date: Date): string => date.toISOString().slice(0, 10);
+
+/** Shortest space between ACA coverage and Medicare that counts as a gap. */
+const GAP_MS = 28 * 24 * 60 * 60 * 1000;
+
+const idField = (event: PlanObj) => (eventId(event) ? { eventId: eventId(event) } : {});
+
+/**
+ * Run the checks against one plan and return findings in a stable order: ACA
+ * benchmark, ACA ceiling, greedy priorities, shadowed account growth, grow$
+ * compounding, Textbook Withdrawals, repeated Medicare premiums, a gap before
+ * Medicare, past events, then unused milestones. `now` sets the current year.
+ */
+export function auditPlan(plan: PlanObj, now: Date = new Date()): AuditResult {
   const findings: AuditFinding[] = [];
 
   // 1. An ACA Marketplace expense needs its benchmark (SLCSP) premium.
@@ -218,6 +267,102 @@ export function auditPlan(plan: PlanObj): AuditResult {
     });
   }
 
+  const milestones = milestonesOf(plan);
+  const expenses = visibleEvents(plan.expenses);
+  const medicare = expenses.filter((event) => event.type === "medicare");
+
+  // 7. ProjectionLab generates an expense for Medicare premiums, so a manual
+  //    one may repeat them.
+  if (medicare.some((event) => event.generated === true)) {
+    for (const event of expenses) {
+      if (event.type === "medicare" || !/\b(medicare|part\s*[bd]|irmaa)\b/i.test(eventName(event))) continue;
+      findings.push({
+        code: "medicare-may-be-counted-twice",
+        severity: "info",
+        title: "A manual expense may repeat ProjectionLab's Medicare premiums",
+        detail:
+          `ProjectionLab generates a Medicare expense in this plan that covers Part B and Part D premiums, and ` +
+          `the plan also has the expense "${eventName(event)}". Check that its amount leaves those premiums out ` +
+          "and covers only other costs, such as dental, vision and out-of-pocket costs.",
+        where: `Plan > Expenses > ${eventName(event)}`,
+        section: "expenses",
+        ...idField(event),
+      });
+    }
+  }
+
+  // 8. ACA coverage that ends before the same person's Medicare starts. A
+  //    person is skipped when any end that covers them cannot be placed.
+  for (const start of medicare) {
+    if (start.owner !== "me" && start.owner !== "spouse") continue;
+    const medicareStart = timingDate(start.start, milestones);
+    const coverage = expenses.filter(
+      (event) =>
+        event.type === "health-care" &&
+        event.healthcareType === "aca" &&
+        (event.owner === start.owner || event.owner === "joint"),
+    );
+    if (!medicareStart || coverage.length === 0) continue;
+    const ends = coverage.map((event) => ({ event, end: endedBy(event, milestones) }));
+    if (ends.some(({ end }) => end === undefined)) continue;
+    const last = ends.reduce((a, b) => (b.end!.getTime() > a.end!.getTime() ? b : a));
+    if (medicareStart.getTime() - last.end!.getTime() < GAP_MS) continue;
+    const person = start.owner === "me" ? "the plan's owner" : "the spouse";
+    findings.push({
+      code: "coverage-gap-before-medicare",
+      severity: "medium",
+      title: "ACA coverage ends before Medicare starts",
+      detail:
+        `The last ACA Marketplace expense that covers ${person}, "${eventName(last.event)}", ends by ` +
+        `${isoDay(last.end!)}, and their Medicare starts ${isoDay(medicareStart)}. The plan may leave out ` +
+        "health insurance in between. Ignore this if other coverage fills the gap.",
+      where: `Plan > Expenses > ${eventName(last.event)} > End`,
+      section: "expenses",
+      ...idField(last.event),
+    });
+  }
+
+  // 9. Income and expenses that ended before this year do nothing.
+  const thisYear = Date.UTC(now.getUTCFullYear(), 0, 1);
+  for (const section of ["income", "expenses"] as const) {
+    for (const event of visibleEvents(plan[section])) {
+      const end = endedBy(event, milestones);
+      if (!end || end.getTime() > thisYear) continue;
+      findings.push({
+        code: "event-in-the-past",
+        severity: "info",
+        title: "An event ended before this year",
+        detail:
+          `The ${section} event "${eventName(event)}" ended before ${now.getUTCFullYear()}, so it no longer affects ` +
+          "the projection. Remove it, or update its dates if it still applies.",
+        where: `Plan > ${section === "income" ? "Income" : "Expenses"} > ${eventName(event)}`,
+        section,
+        ...idField(event),
+      });
+    }
+  }
+
+  // 10. Custom milestones that nothing in the plan is timed by. A milestone
+  //     with a relocation acts on its own.
+  const unused = milestones.filter((milestone) => {
+    const id = eventId(milestone);
+    if (!id || milestone.removable !== true || asObject(milestone.relocation)?.enabled === true) return false;
+    const others = { ...plan, milestones: milestones.filter((other) => other !== milestone) };
+    return !JSON.stringify(others).includes(JSON.stringify(id));
+  });
+  if (unused.length > 0) {
+    findings.push({
+      code: "unused-milestones",
+      severity: "info",
+      title: "Custom milestones time nothing in the plan",
+      detail:
+        `No event, account or setting uses ${unused.map((milestone) => `"${eventName(milestone)}"`).join(", ")}. ` +
+        "Something may have been meant to start or end there. A milestone kept only as a marker is fine.",
+      where: "Plan > Milestones",
+      section: "milestones",
+    });
+  }
+
   const countsBySeverity: Record<AuditSeverity, number> = {
     high: 0,
     medium: 0,
@@ -228,7 +373,7 @@ export function auditPlan(plan: PlanObj): AuditResult {
   const planName = typeof plan.name === "string" && plan.name !== "" ? plan.name : "unnamed";
   const summary =
     findings.length === 0
-      ? `Plan "${planName}": 0 findings from the six modeling checks.`
+      ? `Plan "${planName}": 0 findings from the modeling checks.`
       : `Plan "${planName}": ${findings.length} finding${findings.length === 1 ? "" : "s"} ` +
         `(${countsBySeverity.high} high, ${countsBySeverity.medium} medium, ${countsBySeverity.info} info).`;
 

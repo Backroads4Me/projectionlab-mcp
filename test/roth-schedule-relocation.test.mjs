@@ -142,3 +142,19 @@ test("a relocation without a usable location is refused", async () => {
     assert.equal(result.error, "INVALID_INPUT", JSON.stringify(relocation));
   }
 });
+
+test("patch stores the same schedule and relocation as pathChanges", async () => {
+  const stored = [];
+  for (const mode of ["pathChanges", "patch"]) {
+    const { update, plan } = setup();
+    const roth = await update("accounts", "Old IRA", { rothConversions: schedule({ type: "today$" }) }, true, mode);
+    assert.equal(roth.success, true, mode);
+    const move = await update("milestones", "Downsize", { relocation: { config: { country: "US", state: "KY" } } }, true, mode);
+    assert.equal(move.success, true, mode);
+    stored.push([plan().accounts.events[0].rothConversions, plan().milestones[1].relocation]);
+  }
+  assert.deepEqual(stored[0], stored[1]);
+  assert.equal(stored[0][0].type, "today$");
+  assert.equal(stored[0][0].amountType, "$");
+  assert.equal(stored[0][1].enabled, true);
+});

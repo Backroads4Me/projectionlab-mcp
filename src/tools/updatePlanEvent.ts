@@ -46,9 +46,11 @@ import { planEventChangeSummary } from "../changeSummary.js";
 import {
   accountGrowthNote,
   applyEventPathChanges,
+  creatableEventFields,
   eventWriteRefusal,
   planHousehold,
   timingWriteRefusal,
+  withStoredDefaults,
 } from "../eventFields.js";
 import {
   baselinePlanId,
@@ -142,8 +144,9 @@ function applyEventPatch(
     changes = result.changes;
   }
   for (const [key, value] of Object.entries(additions)) {
-    updated = { ...updated, [key]: value };
-    changes[key] = { before: "[ABSENT]", after: value };
+    const stored = creatableEventFields(section, event).includes(key) ? withStoredDefaults(key, value) : value;
+    updated = { ...updated, [key]: stored };
+    changes[key] = { before: "[ABSENT]", after: stored };
   }
   return { updated, changes };
 }

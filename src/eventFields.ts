@@ -99,12 +99,11 @@ const asRecord = (value: unknown): PlanObj | undefined =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? (value as PlanObj) : undefined;
 
 /** An added schedule or relocation with the constant fields ProjectionLab stores beside the caller's. */
-function withStoredDefaults(path: string, value: unknown): unknown {
+export function withStoredDefaults(path: string, value: unknown): unknown {
   const given = asRecord(value);
   if (!given) return value;
   if (path === "rothConversions") {
-    const type = given.type ?? "$";
-    return { ...given, type, amount: given.amount ?? 0, amountType: given.amountType ?? type };
+    return { ...given, type: given.type ?? "$", amount: given.amount ?? 0, amountType: given.amountType ?? "$" };
   }
   if (path === "relocation") {
     const config = asRecord(given.config);
@@ -356,8 +355,11 @@ export function timingWriteRefusal(
       return new ProjectionLabError(
         "INVALID_INPUT",
         `${root} of type "${binding.type}" ${problem}`,
-        `Write the whole ${root} object, for example { "${root}": { "type": "lifeExpectancy", "personId": "${ids?.[0] ?? "<id>"}" } } ` +
-          `or { "${root}": { "type": "lastLifeExpectancy", "personIds": ${JSON.stringify(example)} } }; ` +
+        (root === "rothConversions.start"
+          ? `Write the schedule's start as { "type": "lifeExpectancy", "personId": "${ids?.[0] ?? "<id>"}" } ` +
+            `or { "type": "lastLifeExpectancy", "personIds": ${JSON.stringify(example)} }; `
+          : `Write the whole ${root} object, for example { "${root}": { "type": "lifeExpectancy", "personId": "${ids?.[0] ?? "<id>"}" } } ` +
+            `or { "${root}": { "type": "lastLifeExpectancy", "personIds": ${JSON.stringify(example)} } }; `) +
           "person ids are household.people.*.id in projectionlab_get_current_finances",
       );
     }

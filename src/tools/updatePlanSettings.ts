@@ -24,6 +24,7 @@ import { planHousehold } from "../eventFields.js";
 import { exportSections } from "../layout.js";
 import { assertWritesSupported } from "./writeGuard.js";
 import { planSettingsChangeSummary } from "../changeSummary.js";
+import { effectsField, includeEffectsArg, readEffectsBaseline } from "../writeEffects.js";
 
 export function registerUpdatePlanSettingsTool(
   server: McpServer,
@@ -55,6 +56,7 @@ export function registerUpdatePlanSettingsTool(
           .describe(
             'Dot-path to value map preserving JSON types, e.g. { "inflation": 3, "estate.enabled": true }. Match the existing rate scale: most are percentage points (inflation 3 = 3%), while some are fractions (taxStrategy.bracketRate 0.22 = 22%, not 22).',
           ),
+        includeEffects: includeEffectsArg,
         confirm: z
           .boolean()
           .default(false)
@@ -69,7 +71,7 @@ export function registerUpdatePlanSettingsTool(
         openWorldHint: true,
       },
     },
-    async ({ planIdentifier, section, changes: incoming, confirm }) => {
+    async ({ planIdentifier, section, changes: incoming, confirm, includeEffects }) => {
       try {
         await requireEditsEnabled(bridge);
 
@@ -146,6 +148,7 @@ export function registerUpdatePlanSettingsTool(
           };
         }
 
+        const effectsBaseline = includeEffects ? await readEffectsBaseline(bridge, String(plan.id)) : undefined;
         const snapshot = await snapshots.create("updatePlanSettings", ["plans"], {
           plans,
         });
@@ -184,6 +187,7 @@ export function registerUpdatePlanSettingsTool(
               text: toJson({
                 success: true,
                 ...writeContextFields(written),
+                ...(await effectsField(bridge, effectsBaseline, written)),
                 planName: plan.name,
                 section,
                 changes: renderedChanges,

@@ -59,6 +59,7 @@ import {
   linkedPathsChanged,
   linkedRecord,
 } from "../linkedFields.js";
+import { effectsField, includeEffectsArg, readEffectsBaseline } from "../writeEffects.js";
 
 const EVENT_FIELD_CONTEXT = {
   label: "event field",
@@ -209,6 +210,7 @@ export function registerUpdatePlanEventTool(
           .describe(
             'Dot-path map preserving nested siblings, e.g. { "taxHandling.withholding": "auto" } or criteria.0.value. Paths must exist and keep JSON types, except benchmarkAmount, advanceCreditPercent, and householdSize on health-care expenses, rothConversions (a manual schedule) on 401k and ira accounts, and relocation (a change of tax state) on milestones.',
           ),
+        includeEffects: includeEffectsArg,
         confirm: z
           .boolean()
           .default(false)
@@ -230,6 +232,7 @@ export function registerUpdatePlanEventTool(
       patch,
       pathChanges,
       confirm,
+      includeEffects,
     }) => {
       try {
         await requireEditsEnabled(bridge);
@@ -394,6 +397,7 @@ export function registerUpdatePlanEventTool(
           };
         }
 
+        const effectsBaseline = includeEffects ? await readEffectsBaseline(bridge, String(plan.id)) : undefined;
         const snapshot = await snapshots.create("updatePlanEvent", ["plans"], {
           plans,
         });
@@ -445,6 +449,7 @@ export function registerUpdatePlanEventTool(
               text: toJson({
                 success: true,
                 ...writeContextFields(written),
+                ...(await effectsField(bridge, effectsBaseline, written)),
                 planName: plan.name,
                 section,
                 event: eventLabel(patched),

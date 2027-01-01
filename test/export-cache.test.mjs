@@ -148,8 +148,9 @@ test("a failed write invalidates the export cache", async () => {
     assert.equal(exports, 1);
 
     await assert.rejects(bridge.restoreSettings({}), { code: "UNKNOWN" });
+    const afterWrite = exports;
     await bridge.exportData();
-    assert.equal(exports, 2, "the cache should have been invalidated by the failed write");
+    assert.equal(exports, afterWrite + 1, "the cache should have been invalidated by the failed write");
   } finally {
     await exec.close();
   }
@@ -216,7 +217,50 @@ test("an export queued behind a write does not reuse pre-write cache data", asyn
       "after",
       "the queued export must not receive the pre-write cached result",
     );
-    assert.equal(exports, 2);
+    assert.equal(exports, 3, "one before the write, the write's own comparison, and one after");
+  } finally {
+    await exec.close();
+  }
+});
+
+test("a write reports what someone else changed in the plans since this server's last write", async () => {
+  let current = taggedExport("first");
+  const exec = await connect(async (frame) => {
+    if (frame.method === "exportData") return { ok: true, result: structuredClone(current) };
+    if (frame.method === "restorePlans") {
+      current.documents.plans = structuredClone(frame.params[0]);
+      return { ok: true, result: true };
+    }
+    return defaultReply(frame);
+  });
+  const write = async (edit) => {
+    const { plans } = structuredClone(await bridge.exportData({ fresh: true })).documents;
+    const next = structuredClone(plans);
+    edit(next[0]);
+    return bridge.restorePlansIfUnchanged(plans, next);
+  };
+  try {
+    bridge.invalidateCache();
+    await write((plan) => { plan.endAge = 91; });
+    await bridge.exportData();
+    const own = await write((plan) => { plan.endAge = 92; });
+    assert.equal(own.outsideChanges, undefined, "this server's own writes are not reported");
+
+    await bridge.exportData();
+    current.documents.plans[0].endAge = 80;
+    const after = await write((plan) => { plan.retirementNote = "x"; });
+    assert.deepEqual(after.outsideChanges.changes.map((change) => change.fields), [{ endAge: "92 → 80" }]);
+
+    await bridge.exportData();
+    const later = await write((plan) => { plan.endAge = 81; });
+    assert.equal(later.outsideChanges, undefined, "a change is reported once");
+
+    await bridge.exportData();
+    current.documents.plans[0].endAge = 70;
+    const account = await bridge.updateAccount("acct", { balance: 1 });
+    assert.deepEqual(account.outsideChanges.changes.map((change) => change.fields), [{ endAge: "81 → 70" }]);
+    const second = await bridge.updateAccount("acct", { balance: 2 });
+    assert.equal(second.outsideChanges, undefined);
   } finally {
     await exec.close();
   }

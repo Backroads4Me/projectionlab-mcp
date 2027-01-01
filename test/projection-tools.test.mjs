@@ -196,7 +196,7 @@ test("run_chance_of_success retries while the Run button mounts, then reports th
   });
   const result = parse(await register(bridge).get("projectionlab_run_chance_of_success")({}));
   assert.equal(result.started, true);
-  assert.equal("startedBy" in result, false);
+  assert.equal(result.pressedRun, true);
   assert.equal(result.source, "ProjectionLab");
   assert.equal(result.totalTrials, 500);
   assert.equal(presses, 3);
@@ -221,10 +221,10 @@ test("run_chance_of_success reports the run ProjectionLab starts when its screen
   });
   const result = parse(await register(bridge).get("projectionlab_run_chance_of_success")({}));
   assert.equal(result.started, true);
-  assert.equal(result.startedBy, "ProjectionLab");
+  assert.equal(result.pressedRun, false);
   assert.equal(result.runRevision, 3);
   assert.equal(presses, 1);
-  assert.match(result.summary, /started the run itself/);
+  assert.match(result.summary, /began before Run was pressed/);
   assert.match(result.next, /with runRevision 3/);
 });
 

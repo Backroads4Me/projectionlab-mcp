@@ -400,7 +400,7 @@ tab. None needs "Enable agent plan edits", because none changes plan data.
   start one only when the user asks. Its result carries the new run's
   `runRevision`. ProjectionLab often starts a run by itself when that screen
   opens after a plan change; the tool then reports that run, with
-  `startedBy: "ProjectionLab"`. A `RUN_IN_PROGRESS` error means a run was
+  `pressedRun: false`. A `RUN_IN_PROGRESS` error means a run was
   already going before the call, which ProjectionLab may have started itself,
   so do not tell the user that they started it. Its `details` carry the
   `runRevision`.

@@ -378,15 +378,15 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         let pressed: { runRevisionBefore: number | null } | undefined;
         // ProjectionLab starts a run by itself when its Chance of Success
         // screen opens after a plan change. No run was going when this call
-        // began, so that run is the one asked for.
-        let startedByApp = false;
+        // began, so a run met here is as fresh as one this call would start.
+        let pressedRun = true;
         while (!pressed) {
           try {
             pressed = await startMonteCarloRun(bridge);
           } catch (err) {
             if (err instanceof ProjectionLabError && err.code === "RUN_IN_PROGRESS") {
               pressed = { runRevisionBefore: state.monteCarlo.runRevision };
-              startedByApp = true;
+              pressedRun = false;
               break;
             }
             // The screen may still be mounting its Run button.
@@ -405,7 +405,7 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
             return text({
               source: "ProjectionLab",
               started: true,
-              ...(startedByApp ? { startedBy: "ProjectionLab" } : {}),
+              pressedRun,
               plan: now.activePlan,
               screen: now.route,
               totalTrials: now.monteCarlo.totalTrials,
@@ -413,7 +413,9 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
               summary:
                 `ProjectionLab is running Chance of Success for "${now.activePlan.name}" ` +
                 `(${now.monteCarlo.totalTrials.toLocaleString("en-US")} trials).` +
-                (startedByApp ? " ProjectionLab started the run itself when its Chance of Success screen opened." : "") +
+                (pressedRun
+                  ? ""
+                  : " The run began before Run was pressed; ProjectionLab usually starts one itself when this screen opens after a plan change.") +
                 ` The user is on ${now.route}.`,
               next:
                 runRevision === null
@@ -426,7 +428,9 @@ export function registerProjectionTools(server: McpServer, bridge: Bridge) {
         }
         throw new ProjectionLabError(
           "RUN_UNAVAILABLE",
-          "Run was pressed in ProjectionLab, but no Chance of Success run started.",
+          pressedRun
+            ? "Run was pressed in ProjectionLab, but no Chance of Success run started."
+            : "A Chance of Success run that began as the screen opened stopped without a result.",
           "Ask the user to look at the Chance of Success screen; the plan may need attention before it runs.",
         );
       } catch (err) {

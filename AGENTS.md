@@ -83,6 +83,15 @@ checks on Node 22 for every pull request and push to `main`.
   milestone-bounded phases for `get_projection`. These are arithmetic over
   ProjectionLab's returned yearly rows, scoped to the returned year window,
   not an independent projection.
+- `src/projectionTable.ts`: the compact yearly table behind `get_projection`'s
+  `format: "table"`, redacted by field name before names become headers.
+- `src/settledProjection.ts`: waits for ProjectionLab to finish a projection
+  run and reads it, for `get_projection` and `src/writeEffects.ts`.
+- `src/writeEffects.ts`: the `includeEffects` comparison of ProjectionLab's
+  projection before and after a confirmed write. It never fails the write.
+- `src/outsideChanges.ts`: the `outsideChanges` a confirmed write reports, which
+  are plan edits made by someone else since this server's last write or first
+  read. `ExtensionBridge` keeps the plans it compares against.
 - `src/clonePlan.ts`: builds and verifies the plan copy for `clone_plan`.
 - `src/deletePlan.ts`: selects the plan for `delete_plan` by exact plan ID
   only, refuses the plan open in the page and the workspace baseline, removes
@@ -133,8 +142,9 @@ checks on Node 22 for every pull request and push to `main`.
   linked Current Finances item, which plan writes refuse to change.
 - `src/eventFields.ts`: event write rules shared by `update_plan_event` and
   `add_plan_event`: the fields a type may add when absent (a health-care
-  expense's ACA fields), the refusals for values ProjectionLab cannot model
-  (ACA ranges, life expectancy timings), and the bond-share note on account
+  expense's ACA fields, a `401k` or `ira` account's `rothConversions`, a
+  milestone's `relocation`), the refusals for values ProjectionLab cannot model
+  (ACA ranges, life expectancy timings, conversion schedules, locations), and the bond-share note on account
   growth changes.
 - `src/planEventTemplates.ts`: the income and expense type templates, taken
   from ProjectionLab 5's type registries, that `add_plan_event` builds from.

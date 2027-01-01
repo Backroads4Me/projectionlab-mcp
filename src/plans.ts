@@ -642,3 +642,17 @@ export function diffFields(
   }
   return changes;
 }
+
+/** ProjectionLab's built-in milestones, which it always keeps in a plan. */
+const BUILT_IN_MILESTONE_IDS = new Set(["retirement", "spouseRetirement", "lifeExpectancy", "spouseLifeExpectancy"]);
+
+/**
+ * Whether a milestone is one the user added. ProjectionLab marks custom
+ * milestones made in its current UI with a `createdOn` date and older ones
+ * with `removable: true`; built-in milestones carry neither.
+ */
+export function isCustomMilestone(event: PlanObj): boolean {
+  if (typeof event.id === "string" && BUILT_IN_MILESTONE_IDS.has(event.id)) return false;
+  if (event.removable === false) return false;
+  return event.removable === true || (typeof event.createdOn === "string" && event.createdOn !== "");
+}

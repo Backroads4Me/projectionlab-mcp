@@ -1,4 +1,4 @@
-import { getEvents, type PlanObj } from "./plans.js";
+import { getEvents, isCustomMilestone, type PlanObj } from "./plans.js";
 
 /**
  * Deterministic checks for common ProjectionLab modeling pitfalls. Every
@@ -346,7 +346,7 @@ export function auditPlan(plan: PlanObj, now: Date = new Date()): AuditResult {
   //     with a relocation acts on its own.
   const unused = milestones.filter((milestone) => {
     const id = eventId(milestone);
-    if (!id || milestone.removable !== true || asObject(milestone.relocation)?.enabled === true) return false;
+    if (!id || !isCustomMilestone(milestone) || asObject(milestone.relocation)?.enabled === true) return false;
     const others = { ...plan, milestones: milestones.filter((other) => other !== milestone) };
     return !JSON.stringify(others).includes(JSON.stringify(id));
   });

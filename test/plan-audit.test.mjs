@@ -348,11 +348,12 @@ test("custom milestones that nothing uses are listed together", () => {
     ms("follower", "", { criteria: [at("chained")] }),
     ms("idle", "2042-01-01"),
     ms("move", "2043-01-01", { relocation: { enabled: true } }),
+    ms("college", "2044-01-01", { removable: undefined, createdOn: "2030-01-01" }),
     { id: "retirement", name: "Retirement", criteria: [] },
   ];
   const result = auditPlan(plan({ milestones, expenses: { events: [{ id: "e", start: at("used", "include") }] } }), NOW);
   const found = result.findings.filter((f) => f.code === code);
   assert.equal(found.length, 1);
-  assert.match(found[0].detail, /"follower", "idle"/);
+  assert.match(found[0].detail, /"follower", "idle", "college"/);
   assert.doesNotMatch(found[0].detail, /used"|chained|move|Retirement/);
 });

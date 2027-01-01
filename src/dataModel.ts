@@ -2477,13 +2477,27 @@ const ACCOUNT_SURVEY_FIELDS: Record<string, DataModelField> = {
   "bondSettings.allocation.data": exportShape("The account's own bond allocation curve, as an array of { x, y } points.", {
     note: "As the plan's bondSettings.allocation: x is the plan year counted from 1 and y the percent in bonds.",
   }),
-  "rothConversions.type": exportShape('Unit of the account\'s scheduled Roth conversions; observed "$".'),
-  "rothConversions.amount": exportShape("Amount of the account's scheduled Roth conversions."),
-  "rothConversions.amountType": exportShape('Unit of rothConversions.amount; observed "$".'),
-  "rothConversions.start.type": exportShape("Kind of the conversions' start reference."),
-  "rothConversions.start.value": exportShape("Value of the conversions' start reference."),
-  "rothConversions.start.modifier": exportShape("Modifier of the conversions' start reference."),
-  "rothConversions.data": exportShape("Conversion schedule, as an array of { x, y } points."),
+  rothConversions: observed("The account's manual Roth conversion schedule. Absent means none.", {
+    note:
+      "May be added to a 401k or ira account event that lacks it. It runs beside the plan's automatic Roth " +
+      "conversion strategy, which can convert from the same account.",
+    ...at("Roth Conversions (Manual Schedule)", ACCOUNT_PLAN),
+  }),
+  "rothConversions.type": observed("Unit of the schedule's amounts.", {
+    allowedValues: ["$", "today$"],
+    note: '"$" is future dollars and "today$" today\'s dollars. This field sets the unit, not rothConversions.amountType.',
+  }),
+  "rothConversions.amount": exportShape("Stored beside the schedule; observed 0, with the amounts in rothConversions.data."),
+  "rothConversions.amountType": exportShape('Stored beside the schedule; observed "$". rothConversions.type sets the unit.'),
+  "rothConversions.start.type": observed("Kind of the schedule's start reference.", { note: TIMING_NOTE }),
+  "rothConversions.start.value": observed("Value of the schedule's start reference."),
+  "rothConversions.start.modifier": observed("Modifier of the schedule's start reference."),
+  "rothConversions.data": observed("Amounts to convert, as an array of { x, y } points.", {
+    note:
+      "x counts years from the start, whose year is 1, and y is that year's amount. Years between two points " +
+      "are filled in on a straight line, and nothing converts after the last point, so [{ x: 1, y: 10000 }] " +
+      "converts in the start year only.",
+  }),
 };
 
 const PRIORITY_SURVEY_FIELDS: Record<string, DataModelField> = {
@@ -2506,6 +2520,16 @@ const MILESTONE_SURVEY_FIELDS: Record<string, DataModelField> = {
   removable: observed("true on custom milestones made in older ProjectionLab versions; absent on built-in milestones."),
   createdOn: observed('Date a custom milestone was made in ProjectionLab\'s UI, such as "2026-12-18"; absent on built-in milestones.'),
   version: exportShape('Milestone format version; observed "0.2".'),
+  relocation: observed("A change of tax residence when the milestone is reached. Absent means none.", {
+    note:
+      "ProjectionLab's Move milestone stores it, and it may be added to any milestone that lacks it. Taxes use " +
+      "the new location from the year of the move; expenses and property costs stay as entered.",
+    ...at("Relocation", "Plan > Milestones > Add milestone > Move"),
+  }),
+  "relocation.enabled": observed("Whether the relocation applies."),
+  "relocation.config.country": observed('Country code of the new location, such as "US".'),
+  "relocation.config.state": observed('State or province code of the new location, such as "KY".'),
+  "relocation.config.locality": observed('Locality of the new location; observed "default".'),
 };
 
 // Account-level settings: one value for every plan. The metric switches were

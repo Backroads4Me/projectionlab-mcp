@@ -131,9 +131,10 @@ These storage rules explain mistakes that show up in otherwise reasonable plans.
 - **Dynamic strategy vs. manual Roth conversions.** Automated
   \`variables.rothConversionStrategy\` + \`variables.taxStrategy\` follows the
   plan's bracket, ceiling and time-range settings instead of fixed year-by-year
-  conversion amounts. Manual per-account \`rothConversions\` schedules convert
-  fixed amounts unless paired carefully with those settings; compare the
-  projected outcomes rather than assuming either approach is better.
+  conversion amounts. A manual \`rothConversions\` schedule on an account
+  converts amounts the user already knows, in the years they name. Both can
+  run at once and draw on the same account. Never model a conversion as income
+  and expense events: the money would stay in the pre-tax account.
 
 ## Plan-change outcome metrics
 

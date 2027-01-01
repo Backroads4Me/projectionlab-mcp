@@ -46,9 +46,11 @@ import { planEventChangeSummary } from "../changeSummary.js";
 import {
   accountGrowthNote,
   applyEventPathChanges,
+  creatableEventFields,
   eventWriteRefusal,
   planHousehold,
   timingWriteRefusal,
+  withStoredDefaults,
 } from "../eventFields.js";
 import {
   baselinePlanId,
@@ -142,8 +144,9 @@ function applyEventPatch(
     changes = result.changes;
   }
   for (const [key, value] of Object.entries(additions)) {
-    updated = { ...updated, [key]: value };
-    changes[key] = { before: "[ABSENT]", after: value };
+    const stored = creatableEventFields(section, event).includes(key) ? withStoredDefaults(key, value) : value;
+    updated = { ...updated, [key]: stored };
+    changes[key] = { before: "[ABSENT]", after: stored };
   }
   return { updated, changes };
 }
@@ -204,7 +207,7 @@ export function registerUpdatePlanEventTool(
           .record(z.string(), z.unknown())
           .optional()
           .describe(
-            'Dot-path map preserving nested siblings, e.g. { "taxHandling.withholding": "auto" } or criteria.0.value. Paths must exist and keep JSON types, except benchmarkAmount, advanceCreditPercent, and householdSize on health-care expenses.',
+            'Dot-path map preserving nested siblings, e.g. { "taxHandling.withholding": "auto" } or criteria.0.value. Paths must exist and keep JSON types, except benchmarkAmount, advanceCreditPercent, and householdSize on health-care expenses, rothConversions (a manual schedule) on 401k and ira accounts, and relocation (a change of tax state) on milestones.',
           ),
         confirm: z
           .boolean()
@@ -294,7 +297,12 @@ export function registerUpdatePlanEventTool(
           patched = result.updated;
           changes = result.changes;
         }
-        const refusal = eventWriteRefusal(section, patched, Object.keys(changes));
+        const refusal = eventWriteRefusal(
+          section,
+          patched,
+          Object.keys(changes),
+          Object.keys(changes).filter((path) => changes[path].before === "[ABSENT]"),
+        );
         if (refusal) throw refusal;
         const timingRefusal = timingWriteRefusal(
           patched,

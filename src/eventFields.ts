@@ -18,6 +18,15 @@ const CREATABLE_EVENT_FIELDS: Record<string, Record<string, readonly string[]>> 
     // form adds them (ProjectionLab 5.0.0 expense type registry).
     "health-care": ["benchmarkAmount", "advanceCreditPercent", "householdSize"],
   },
+  accounts: {
+    // Plan > Accounts > account > Plan > Roth Conversions > Manual Schedule.
+    "401k": ["rothConversions"],
+    ira: ["rothConversions"],
+  },
+  milestones: {
+    // Milestones carry no type; a Move milestone adds this one.
+    "": ["relocation"],
+  },
 };
 
 export function creatableEventFields(section: string, event: PlanObj): readonly string[] {
@@ -79,23 +88,110 @@ export function applyEventPathChanges(
     ({ updated, changes } = applyExistingPathChanges(event, existing, context, section));
   }
   for (const [path, value] of Object.entries(additions)) {
-    updated = { ...updated, [path]: value };
-    changes[path] = { before: "[ABSENT]", after: value };
+    const stored = withStoredDefaults(path, value);
+    updated = { ...updated, [path]: stored };
+    changes[path] = { before: "[ABSENT]", after: stored };
   }
   return { updated, changes };
 }
 
+const asRecord = (value: unknown): PlanObj | undefined =>
+  value !== null && typeof value === "object" && !Array.isArray(value) ? (value as PlanObj) : undefined;
+
+/** An added schedule or relocation with the constant fields ProjectionLab stores beside the caller's. */
+export function withStoredDefaults(path: string, value: unknown): unknown {
+  const given = asRecord(value);
+  if (!given) return value;
+  if (path === "rothConversions") {
+    return { ...given, type: given.type ?? "$", amount: given.amount ?? 0, amountType: given.amountType ?? "$" };
+  }
+  if (path === "relocation") {
+    const config = asRecord(given.config);
+    return {
+      ...given,
+      enabled: given.enabled ?? true,
+      ...(config ? { config: { ...config, locality: config.locality ?? "default" } } : {}),
+    };
+  }
+  return value;
+}
+
+const ROTH_EXAMPLE =
+  '{ "rothConversions": { "type": "$", "start": { "type": "year", "value": "2030-01-01" }, "data": [{ "x": 1, "y": 10000 }] } } converts $10,000 in 2030 only';
+
+/**
+ * A manual Roth conversion schedule ProjectionLab 5.0.1 can run: `type` is
+ * the unit, `start` a timing, and `data` points whose x counts years from
+ * the start year, which is 1. ProjectionLab fills the years between two
+ * points on a straight line and converts nothing after the last one.
+ * A schedule being added must be complete. One ProjectionLab already stores
+ * may hold other fields, so a change to it is checked only where it lands.
+ */
+function rothScheduleRefusal(event: PlanObj, added: boolean, touches: (path: string) => boolean): ProjectionLabError | null {
+  const refuse = (problem: string) =>
+    new ProjectionLabError("INVALID_INPUT", `rothConversions ${problem}`, `For example ${ROTH_EXAMPLE}`);
+  if (added && event.type !== "401k" && event.type !== "ira") {
+    return refuse("applies only to a tax-deferred account (401k or ira)");
+  }
+  const schedule = asRecord(event.rothConversions);
+  if (!schedule) return refuse("must be an object with type, start and data");
+  if ((added || (schedule.type !== undefined && touches("rothConversions.type"))) && schedule.type !== "$" && schedule.type !== "today$") return refuse('needs type "$" (future dollars) or "today$"');
+  if (added && typeof asRecord(schedule.start)?.type !== "string") return refuse("needs start, a timing object");
+  const data = schedule.data;
+  if (!added && (data === undefined || !touches("rothConversions.data"))) return null;
+  if (!Array.isArray(data) || data.length === 0) return refuse("needs data, at least one { x, y } point");
+  let previous = 0;
+  for (const point of data) {
+    const { x, y } = asRecord(point) ?? {};
+    if (!Number.isInteger(x) || (x as number) <= previous) {
+      return refuse("needs data points with whole-number x values that start at 1 or later and increase");
+    }
+    if (typeof y !== "number" || !Number.isFinite(y) || y < 0) return refuse("needs every y to be 0 or more dollars");
+    previous = x as number;
+  }
+  return null;
+}
+
+/** A milestone's change of tax residence, as ProjectionLab 5.0.1's Move milestone stores it. */
+function relocationRefusal(event: PlanObj): ProjectionLabError | null {
+  const relocation = asRecord(event.relocation);
+  const config = asRecord(relocation?.config);
+  const code = (value: unknown) => typeof value === "string" && /^[A-Z]{2,3}$/.test(value);
+  if (
+    typeof relocation?.enabled === "boolean" &&
+    config &&
+    code(config.country) &&
+    (config.state === undefined || code(config.state)) &&
+    (config.locality === undefined || typeof config.locality === "string")
+  ) {
+    return null;
+  }
+  return new ProjectionLabError(
+    "INVALID_INPUT",
+    "relocation needs config with a country code and, where the country has them, a state or province code",
+    'For example { "relocation": { "config": { "country": "US", "state": "KY" } } }',
+  );
+}
+
 /**
  * Refuses an event write ProjectionLab 5.0.0 could not model: an ACA field
- * out of range, or an ACA Marketplace health-care expense without a
+ * out of range, an ACA Marketplace health-care expense without a
  * benchmark premium, which ProjectionLab runs with the warning "ACA
- * marketplace expenses require a benchmark premium" and no credit.
+ * marketplace expenses require a benchmark premium" and no credit, or a
+ * malformed Roth conversion schedule or relocation.
  */
 export function eventWriteRefusal(
   section: string,
   event: PlanObj,
   changedPaths: readonly string[],
+  /** The changed paths the event did not have before. */
+  added: readonly string[] = [],
 ): ProjectionLabError | null {
+  const touches = (root: string) => changedPaths.some((path) => path === root || path.startsWith(`${root}.`) || root.startsWith(`${path}.`));
+  if (section === "accounts" && touches("rothConversions")) {
+    return rothScheduleRefusal(event, added.includes("rothConversions"), touches);
+  }
+  if (section === "milestones" && touches("relocation")) return relocationRefusal(event);
   if (section !== "expenses" || event.type !== "health-care") return null;
   for (const path of changedPaths) {
     const refusal = acaValueRefusal(path, event[path]);
@@ -228,9 +324,11 @@ export function timingWriteRefusal(
   milestoneIds?: readonly string[],
 ): ProjectionLabError | null {
   const ids = householdPersonIds(household);
-  for (const root of ["start", "end"] as const) {
-    if (!changedPaths.some((path) => path === root || path.startsWith(`${root}.`))) continue;
-    const binding = event[root] as PlanObj | undefined;
+  for (const root of ["start", "end", "rothConversions.start"] as const) {
+    if (!changedPaths.some((path) => path === root || path.startsWith(`${root}.`) || root.startsWith(`${path}.`))) continue;
+    const binding = (root === "rothConversions.start"
+      ? asRecord(event.rothConversions)?.start
+      : event[root]) as PlanObj | undefined;
     if (!binding || typeof binding !== "object") continue;
     if (
       binding.type === "milestone" &&
@@ -257,8 +355,11 @@ export function timingWriteRefusal(
       return new ProjectionLabError(
         "INVALID_INPUT",
         `${root} of type "${binding.type}" ${problem}`,
-        `Write the whole ${root} object, for example { "${root}": { "type": "lifeExpectancy", "personId": "${ids?.[0] ?? "<id>"}" } } ` +
-          `or { "${root}": { "type": "lastLifeExpectancy", "personIds": ${JSON.stringify(example)} } }; ` +
+        (root === "rothConversions.start"
+          ? `Write the schedule's start as { "type": "lifeExpectancy", "personId": "${ids?.[0] ?? "<id>"}" } ` +
+            `or { "type": "lastLifeExpectancy", "personIds": ${JSON.stringify(example)} }; `
+          : `Write the whole ${root} object, for example { "${root}": { "type": "lifeExpectancy", "personId": "${ids?.[0] ?? "<id>"}" } } ` +
+            `or { "${root}": { "type": "lastLifeExpectancy", "personIds": ${JSON.stringify(example)} } }; `) +
           "person ids are household.people.*.id in projectionlab_get_current_finances",
       );
     }

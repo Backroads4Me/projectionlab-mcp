@@ -612,9 +612,21 @@ These traits of the ProjectionLab 5 data show through the tools:
 - **Dynamic strategy vs. manual Roth conversions.** Automated
   `variables.rothConversionStrategy` + `variables.taxStrategy` follows the
   plan's bracket, ceiling and time-range settings instead of fixed year-by-year
-  conversion amounts. Manual per-account `accounts.events[].rothConversions`
-  schedules convert fixed amounts unless paired carefully; compare projected
-  outcomes rather than assuming either approach is better.
+  conversion amounts. Use it to find how much to convert. When the user
+  already knows the amount and year, write a manual schedule on the source
+  account: `pathChanges: { "rothConversions": { "type": "$", "start": { "type":
+  "year", "value": "2030-01-01" }, "data": [{ "x": 1, "y": 10000 }] } }`
+  converts $10,000 in 2030 only. `x` counts years from the start, which is 1;
+  years between two points are filled in on a straight line, and nothing
+  converts after the last point. Use `"today$"` for today's dollars. Both can
+  run at once and draw on the same account, so start the automatic strategy
+  after the manual years when only the manual amount is wanted. Never stand in
+  for a conversion with income and expense events: the money would stay in the
+  pre-tax account and spending would be overstated.
+- **Changing tax state.** Taxes follow the starting location until a milestone
+  with a relocation. Add `relocation: { "config": { "country": "US", "state":
+  "KY" } }` to a milestone, or create one with it; taxes change from that year
+  on, while expenses and property costs stay as entered.
 
 ## Changing the plan
 
@@ -772,8 +784,9 @@ array index is a path segment, `criteria.0.value` or `criteria[0].value`;
 one milestone's `listPaths` lists its criteria by index. The exceptions that
 may be added when absent are a health-care expense's ACA fields
 (`benchmarkAmount`, the monthly benchmark premium, required with
-`healthcareType: "aca"`; `advanceCreditPercent`; `householdSize`). An event
-`start` or `end` at a life expectancy is written whole:
+`healthcareType: "aca"`; `advanceCreditPercent`; `householdSize`), a
+`401k` or `ira` account's `rothConversions` (a manual conversion schedule),
+and a milestone's `relocation` (a change of tax state). An event `start` or `end` at a life expectancy is written whole:
 `{ "type": "lifeExpectancy", "personId": "<id>" }` or
 `{ "type": "lastLifeExpectancy", "personIds": ["<id>", "<id>"] }`, two
 different household person ids in ascending order. A `milestone` timing

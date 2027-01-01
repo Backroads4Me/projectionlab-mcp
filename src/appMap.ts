@@ -179,10 +179,13 @@ export const APP_SCREENS: readonly AppScreen[] = [
     area: "Plan",
     clickPath: "Sidebar > Plan > Milestones",
     route: "/plan/milestones",
-    holds: "Milestones such as retirement and life expectancy, with the criteria that trigger them.",
+    holds:
+      "Milestones such as retirement and life expectancy, with the criteria that trigger them. Add milestone > " +
+      "Move has a Relocation setting that changes the tax country and state from that year on. Start a Chapter on " +
+      "a milestone names a section of the Life Map.",
     data: ["milestones"],
     help: [`${HELP}manage-milestones`, `${HELP}use-life-map`],
-    aliases: ["retirement age", "life events"],
+    aliases: ["retirement age", "life events", "Move", "relocation", "change state", "tax residence", "Start a Chapter", "chapter"],
     evidence: "observed",
   },
   {

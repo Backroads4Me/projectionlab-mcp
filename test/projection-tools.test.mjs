@@ -442,3 +442,25 @@ test("projectionlab_select_plan resolves plans, delegates to bridge.selectPlan, 
   );
   assert.equal(outdated.error, "EXECUTOR_OUTDATED");
 });
+
+test("get_projection returns a table and drops milestones on request, and keeps rows by default", async () => {
+  const years = [{ year: 2030, netWorth: 10 }, { year: 2031, netWorth: 20 }];
+  const bridge = scripted({
+    appState: () => appState(),
+    getProjection: () =>
+      projectionRead({ years, compare: { referenceName: "Other", whatIf: false, type: "reference", years } }),
+  });
+  const get = async (args) => parse(await register(bridge).get("projectionlab_get_projection")(args));
+  const table = { columns: ["year", "netWorth"], rows: [[2030, 10], [2031, 20]] };
+  const compact = await get({ format: "table", omitMilestones: true });
+  assert.deepEqual(compact.table, table);
+  assert.deepEqual(compact.compare.table, table);
+  for (const key of ["years", "milestones"]) assert.equal(key in compact, false, key);
+  assert.match(compact.summary, /its projection is in compare\./);
+  assert.match((await get({ groupByPhase: true, omitYears: true })).summary, /its yearly figures were left out/);
+  assert.equal("years" in compact.compare, false);
+  const plain = await get({});
+  assert.deepEqual(plain.years, years);
+  assert.deepEqual(plain.compare.years, years);
+  assert.ok("milestones" in plain);
+});

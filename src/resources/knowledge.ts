@@ -176,6 +176,12 @@ neither \`fromYear\` nor \`toYear\` is set, and only the requested range otherwi
   \`"subsidies.acaSubsidies"\`, \`"subsidies.acaMagi"\`,
   \`"subsidies.federalPovertyLevelPercent"\`,
   \`"taxableIncome.acaPremiumTaxCredit"\`, \`"taxes.*"\`.
+- **Balances by year:** \`"netWorth.*"\` lists every account, asset and debt
+  balance; debts are negative, and the items of a year add up to its
+  \`netWorth\`. A jointly owned item appears as two halves, \`me\` and \`spouse\`.
+- **Many years at once:** \`format: "table"\` returns \`table\` with one header
+  and one list of values per year, with joint halves added together. Combine
+  it with \`omitMilestones: true\` to read a whole plan's balances in one call.
 - **Row and filer paths:** a dotted path into a projection row returns that
   value: \`"endingValues"\`, \`"filerVariables.total.irmaaMagi"\`.
 - **One-year discovery trick:** when you need exact line-item IDs for RMDs,
